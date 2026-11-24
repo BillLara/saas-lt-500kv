@@ -489,22 +489,54 @@ def obter_cockpit_gestor():
     apontamentos_recentes = [dict(r) for r in cur.fetchall()]
 
     cur.execute("SELECT * FROM ordens_producao ORDER BY created_at DESC")
-    ordens_producao = [dict(r) for r in cur.fetchall()]
+    ordens_producao_raw = [dict(r) for r in cur.fetchall()]
 
     cur.execute("SELECT * FROM revisoes_baseline ORDER BY versao DESC")
     revisoes = [dict(r) for r in cur.fetchall()]
 
     conn.close()
 
+    # Enriquecer Ordens de Produção com Selo de Prioridade CPM (CRÍTICO Folga 0d / QUASE-CRÍTICO <= 5d / ABSORVÍVEL)
+    est_by_cod = {e["codigo_projeto"]: e for e in estruturas_enriquecidas}
+    ordens_producao = []
+    for op in ordens_producao_raw:
+        op_copy = dict(op)
+        motivo_up = ((op.get("motivo_desvio") or "") + " " + (op.get("acao_corretiva_recomendada") or "")).upper()
+        cod_t = None
+        try:
+            lista_t = json.loads(op.get("torres_afetadas_json") or "[]")
+            cod_t = lista_t[0] if lista_t else None
+        except Exception:
+            cod_t = None
+        torre_op = est_by_cod.get(cod_t, {})
+
+        if "TRAVESSIA" in motivo_up and "LV" in motivo_up:
+            folga_op, prio_cpm, rot_cpm = 5, "QUASE_CRITICO", "QUASE-CRÍTICO (Folga <= 5d)"
+        elif "ACESSO" in motivo_up and "ALAG" not in motivo_up:
+            folga_op, prio_cpm, rot_cpm = 3, "QUASE_CRITICO", "QUASE-CRÍTICO (Folga <= 5d)"
+        elif "MONTAGEM" in motivo_up and torre_op.get("classificacao_mecanica") == "ESTAIADA":
+            folga_op, prio_cpm, rot_cpm = 10, "ABSORVIVEL", "ABSORVÍVEL (Folga 10d)"
+        elif "ATERRAMENTO" in motivo_up or "CERCA" in motivo_up:
+            folga_op, prio_cpm, rot_cpm = 30, "ABSORVIVEL", "ABSORVÍVEL (Folga > 5d)"
+        else:
+            folga_op, prio_cpm, rot_cpm = 0, "CRITICO", "CRÍTICO (Folga 0d)"
+
+        op_copy["folga_total_dias"] = folga_op
+        op_copy["prioridade_cpm"] = prio_cpm
+        op_copy["rotulo_cpm"] = rot_cpm
+        ordens_producao.append(op_copy)
+
     limiar_ativo = revisoes[0]["limiar_risco_toleravel_pct"] if revisoes else 4.50
 
-    # Executar Motor Estocástico de Monte Carlo (2.000 iterações Beta-PERT + Bernoulli)
+    # Executar Motor Estocástico de Monte Carlo v2.0 (Inercial vs Mitigado com OPs + Caminho Crítico CPM)
     mc_resultado = executar_simulacao_monte_carlo(
         estruturas=estruturas_enriquecidas,
         limiar_risco_pct=limiar_ativo,
         iteracoes=2000,
         prazo_construcao_planejado_dias=391.0,
-        data_termino_baseline_str=bl_data["resumo_executivo"].get("data_termino_prevista", "2023-10-15")
+        data_termino_baseline_str=bl_data["resumo_executivo"].get("data_termino_prevista", "2023-10-15"),
+        ordens_producao=ordens_producao,
+        pacotes_cronograma=pacotes_calculados
     )
 
     spi_p80 = mc_resultado["percentis"]["P80"]["spi_projetado"]
@@ -517,17 +549,68 @@ def obter_cockpit_gestor():
         avanco_global_pct=avanco_fisico_global_pct
     )
 
+    # Quadro Resumo "Produtividade Baseline vs. Real por Disciplina" (para Aba 1 e Aba 2)
+    tab_param = bl_data.get("tabela_produtividade_parametrica", [])
+    concluidas_autop = sum(1 for e in estruturas_enriquecidas if e["classificacao_mecanica"] == "AUTOPORTANTE" and e["status_montagem"] == "CONCLUIDO")
+    concluidas_est = sum(1 for e in estruturas_enriquecidas if e["classificacao_mecanica"] == "ESTAIADA" and e["status_montagem"] == "CONCLUIDO")
+    km_lancados = round((concluidas_lanc / max(1, total_torres)) * bl_data["resumo_executivo"]["extensao_km"], 2)
+
+    # Dias decorridos proporcionais no período de corte para estimar ritmo real de campo
+    fator_ritmo_spi = spi_p80 if avanco_fisico_global_pct > 0 else 0.0
+    produtividade_baseline_vs_real = [
+        {
+            "disciplina": "Fundações (Estacas Helicoidais)",
+            "classificacao_cpm": "CRITICO",
+            "folga_dias": 0,
+            "meta_baseline_str": "3,44 torres/sem (0,49/dia)",
+            "real_campo_str": f"{round(3.44 * max(0.0, (avanco_fund_pct / 68.0) * fator_ritmo_spi), 2)} torres/sem" if concluidas_fund > 0 else "0,00 torres/sem",
+            "aderencia_pct": round(min(115.0, (avanco_fund_pct / 68.0) * fator_ritmo_spi * 100.0), 1) if concluidas_fund > 0 else 0.0,
+            "executado_str": f"{concluidas_fund} / 84 torres ({avanco_fund_pct:.1f}%)"
+        },
+        {
+            "disciplina": "Montagem Autoportantes (CPM)",
+            "classificacao_cpm": "CRITICO",
+            "folga_dias": 0,
+            "meta_baseline_str": "2,98 torres/sem (14,94 ton/dia)",
+            "real_campo_str": f"{round(2.98 * max(0.0, (avanco_mont_pct / 48.0) * fator_ritmo_spi), 2)} torres/sem" if concluidas_autop > 0 else "0,00 torres/sem",
+            "aderencia_pct": round(min(115.0, (avanco_mont_pct / 48.0) * fator_ritmo_spi * 100.0), 1) if concluidas_autop > 0 else 0.0,
+            "executado_str": f"{concluidas_autop} / 51 autop. ({round(peso_montado_ton, 1)} t)"
+        },
+        {
+            "disciplina": "Montagem Estaiadas GNEL",
+            "classificacao_cpm": "ABSORVIVEL",
+            "folga_dias": 10,
+            "meta_baseline_str": "1,93 torres/sem (3,21 ton/dia)",
+            "real_campo_str": f"{round(1.93 * max(0.0, (concluidas_est / 14.0) * fator_ritmo_spi), 2)} torres/sem" if concluidas_est > 0 else "0,00 torres/sem",
+            "aderencia_pct": round(min(115.0, (concluidas_est / 14.0) * fator_ritmo_spi * 100.0), 1) if concluidas_est > 0 else 0.0,
+            "executado_str": f"{concluidas_est} / 33 GNEL"
+        },
+        {
+            "disciplina": "Lançamento de Cabos & Jumpers",
+            "classificacao_cpm": "CRITICO",
+            "folga_dias": 0,
+            "meta_baseline_str": "0,278 km/dia (4,35 torres/sem)",
+            "real_campo_str": f"{round(0.278 * max(0.0, (avanco_lanc_pct / 20.0) * fator_ritmo_spi), 3)} km/dia" if concluidas_lanc > 0 else "0,000 km/dia",
+            "aderencia_pct": round(min(115.0, (avanco_lanc_pct / 20.0) * fator_ritmo_spi * 100.0), 1) if concluidas_lanc > 0 else 0.0,
+            "executado_str": f"{concluidas_lanc} / 84 torres ({km_lancados} km)"
+        }
+    ]
+
     return {
         "resumo_executivo": bl_data["resumo_executivo"],
         "baseline_ativa": revisoes[0] if revisoes else bl_data["baseline_metadata"],
         "historico_baselines": revisoes,
         "monte_carlo": mc_resultado,
         "curva_s": curva_s_data,
+        "auditoria_consistencia_mpp": bl_data.get("auditoria_consistencia_mpp", {}),
+        "tabela_produtividade_parametrica": tab_param,
+        "produtividade_baseline_vs_real": produtividade_baseline_vs_real,
         "kpis_tempo_real": {
             "avanco_global_pct": avanco_fisico_global_pct,
             "meta_planejada_pct": meta_planejada_pct,
             "spi": spi_p80,
             "spi_p50": mc_resultado["percentis"]["P50"]["spi_projetado"],
+            "spi_mitigado_p80": mc_resultado["cenario_mitigado"]["percentis"]["P80"]["spi_projetado"],
             "desvio_prazo_risco_pct": desvio_p80_pct,
             "desvio_p50_pct": mc_resultado["percentis"]["P50"]["desvio_prazo_pct"],
             "probabilidade_estouro_limiar_pct": mc_resultado["probabilidade_estouro_limiar_pct"],
@@ -535,6 +618,7 @@ def obter_cockpit_gestor():
             "pv_planejado_total_brl": round(pv_total_brl, 2),
             "ev_agregado_atual_brl": round(ev_total_brl, 2),
             "var_multa_p80_brl": mc_resultado["percentis"]["P80"]["var_multa_contratual_brl"],
+            "var_multa_cpm_p80_brl": mc_resultado["risco_caminho_critico_cpm"]["var_multa_cpm_p80_brl"],
             "torres_fundacao_concluidas": concluidas_fund,
             "torres_montagem_concluidas": concluidas_mont,
             "torres_lancamento_concluidas": concluidas_lanc,
