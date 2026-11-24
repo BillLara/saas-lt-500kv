@@ -56,17 +56,17 @@
     <button onclick="switchTab('tab-curva-s')" id="btn-tab-curva-s" class="tab-btn px-4 py-3 text-xs font-bold border-b-2 border-cyan-400 text-cyan-300 whitespace-nowrap">
       📈 1. Curva S &amp; Simulação de Mitigação
     </button>
+    <button onclick="switchTab('tab-var')" id="btn-tab-var" class="tab-btn px-4 py-3 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap">
+      💰 2. Risco Financeiro (VaR) &amp; Contrato
+    </button>
     <button onclick="switchTab('tab-ordem-batalha')" id="btn-tab-ordem-batalha" class="tab-btn px-4 py-3 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap">
-      ⚔️ 2. Ordem de Batalha &amp; Produtividade Paramétrica
+      ⚔️ 3. Ordem de Batalha &amp; Produtividade Paramétrica
     </button>
     <button onclick="switchTab('tab-mapa')" id="btn-tab-mapa" class="tab-btn px-4 py-3 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap">
-      🗺️ 3. Mapa Georreferenciado &amp; Status
+      🗺️ 4. Mapa Georreferenciado &amp; Status
     </button>
     <button onclick="switchTab('tab-ordens')" id="btn-tab-ordens" class="tab-btn px-4 py-3 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap">
-      🚨 4. Ordens de Produção Táticas (<span id="count-op">0</span>)
-    </button>
-    <button onclick="switchTab('tab-var')" id="btn-tab-var" class="tab-btn px-4 py-3 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap">
-      💰 5. Risco Financeiro (VaR) &amp; Contrato
+      🚨 5. Ordens de Produção Táticas (<span id="count-op">0</span>)
     </button>
     <button onclick="switchTab('tab-governanca')" id="btn-tab-governanca" class="tab-btn px-4 py-3 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap">
       🛡️ 6. Governança &amp; Auditoria
@@ -268,7 +268,7 @@
         <div class="space-y-2.5 pt-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-bold text-xs text-white uppercase tracking-wider">⚡ Quadro Resumo — Produtividade Baseline vs. Real por Disciplina (Caminho Crítico &amp; Folgas)</h3>
-            <button onclick="switchTab('tab-ordem-batalha')" class="text-xs text-cyan-400 hover:underline font-semibold">Ver Tabela Paramétrica Completa na Aba 2 →</button>
+            <button onclick="switchTab('tab-ordem-batalha')" class="text-xs text-cyan-400 hover:underline font-semibold">Ver Tabela Paramétrica Completa na Aba 3 →</button>
           </div>
           <div id="grid-prod-baseline-real" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
         </div>
