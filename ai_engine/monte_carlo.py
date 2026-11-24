@@ -496,6 +496,18 @@ def gerar_curva_s_eva(
     atraso_p80_dias = mc_resultado["percentis"]["P80"]["atraso_dias"]
     atraso_mit_p80_dias = mc_resultado.get("cenario_mitigado", {}).get("percentis", {}).get("P80", {}).get("atraso_dias", max(0.5, atraso_p80_dias * 0.72))
 
+    dt_base_fim_str = mc_resultado.get("percentis", {}).get("P80", {}).get("data_termino_projetada")
+    # Data contratual Baseline de término da obra (15/Out/2023)
+    dt_bl_fim_global = datetime.date(2023, 10, 15)
+    dt_p50_fim_global = datetime.date.fromisoformat(mc_resultado["percentis"]["P50"]["data_termino_projetada"])
+    dt_inercial_fim_global = datetime.date.fromisoformat(mc_resultado["percentis"]["P80"]["data_termino_projetada"])
+    dt_mit_fim_global = datetime.date.fromisoformat(
+        mc_resultado.get("cenario_mitigado", {}).get("percentis", {}).get("P80", {}).get(
+            "data_termino_projetada",
+            (dt_bl_fim_global + datetime.timedelta(days=int(round(atraso_mit_p80_dias)))).isoformat()
+        )
+    )
+
     def frac_ate_data(dt_ini_str: str, dt_fim_str: str, dt_ref: datetime.date, shift_dias: float = 0.0) -> float:
         if not dt_ini_str or not dt_fim_str:
             return 0.0
@@ -507,9 +519,35 @@ def gerar_curva_s_eva(
             return 1.0
         total_d = max(1, (d_fim - d_ini).days)
         decorrido_d = (dt_ref - d_ini).days
-        # Aplicar leve perfil sigmoidal (Curva S Beta 3x^2 - 2x^3) dentro do pacote
+        # Perfil sigmoidal suave (Curva S Beta 3x^2 - 2x^3) sem degraus
         x = max(0.0, min(1.0, decorrido_d / total_d))
         return (3.0 * (x ** 2)) - (2.0 * (x ** 3))
+
+    def avaliar_tendencia_suave(dt_ref: datetime.date, dt_corte: datetime.date, dt_fim_alvo: datetime.date,
+                                avanco_corte_pct: float, pacs_esc: List[Dict[str, Any]], pv_tot: float,
+                                shift_dias: float, expoente: float = 1.0) -> float:
+        """
+        Avalia a curva de tendência de forma estritamente monotônica e suave entre dt_corte (avanco_corte_pct)
+        e dt_fim_alvo (onde atinge exatamente 100,0%), sem degraus artificiais em meses intermediários.
+        """
+        if dt_ref <= dt_corte:
+            return round(avanco_corte_pct, 2)
+        if dt_ref >= dt_fim_alvo:
+            return 100.0
+        restante = max(0.0, 100.0 - avanco_corte_pct)
+        # Combinar o perfil real dos pacotes deslocados com uma função suave normalizada em [dt_corte, dt_fim_alvo]
+        span_dias = max(1, (dt_fim_alvo - dt_corte).days)
+        u_tempo = max(0.0, min(1.0, (dt_ref - dt_corte).days / span_dias))
+        # Perfil S-curve suave monotônico: desaceleração natural de fechamento perto de 100%
+        u_suave = 1.0 - ((1.0 - u_tempo) ** (1.35 * expoente))
+        # Integrar pacotes deslocados normalizados até dt_fim_alvo
+        soma_corte = sum(p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_corte, shift_dias) for p in pacs_esc)
+        soma_ref = sum(p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, shift_dias) for p in pacs_esc)
+        soma_fim = max(soma_corte + 1.0, sum(p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_fim_alvo, shift_dias) for p in pacs_esc))
+        u_pac = max(0.0, min(1.0, (soma_ref - soma_corte) / max(1.0, soma_fim - soma_corte)))
+        # Mistura suave (60% perfil pacotes + 40% curva temporal contínua) garantindo 100% exato em dt_fim_alvo
+        u_final = max(0.0, min(1.0, 0.55 * u_pac + 0.45 * u_suave))
+        return round(min(99.9, avanco_corte_pct + restante * u_final), 2)
 
     escopos = ["GLOBAL", "GLOBAL_CPM", "FUNDACAO", "MONTAGEM", "LANCAMENTO"]
     series_por_escopo: Dict[str, Any] = {}
@@ -526,42 +564,35 @@ def gerar_curva_s_eva(
         ev_atual = sum(p.get("valor_agregado_ev_brl", 0.0) for p in pacs)
         avanco_atual_esc_pct = round((ev_atual / pv_total) * 100.0, 2)
 
-        # 1. Calcular Curva Baseline Planejada mês a mês (Set/22 a Nov/23)
+        # Data exata de término Baseline do escopo (15/Out/2023 para Global/CPM)
+        datas_fim_pacs = [datetime.date.fromisoformat(p["data_fim_planejada"]) for p in pacs if p.get("data_fim_planejada")]
+        dt_fim_bl_esc = max(datas_fim_pacs) if datas_fim_pacs else dt_bl_fim_global
+        if esc in ("GLOBAL", "GLOBAL_CPM"):
+            dt_fim_bl_esc = dt_bl_fim_global
+            dt_fim_p50_esc = dt_p50_fim_global
+            dt_fim_mit_esc = dt_mit_fim_global
+            dt_fim_iner_esc = dt_inercial_fim_global
+        else:
+            dt_fim_p50_esc = dt_fim_bl_esc + datetime.timedelta(days=int(round(atraso_p50_dias)))
+            dt_fim_mit_esc = dt_fim_bl_esc + datetime.timedelta(days=int(round(atraso_mit_p80_dias)))
+            dt_fim_iner_esc = dt_fim_bl_esc + datetime.timedelta(days=int(round(atraso_p80_dias)))
+
+        # Determinar mês de corte
+        idx_corte = 0 if avanco_global_pct <= 0.01 else 8
+        dt_corte = datetime.date.fromisoformat(periodos[idx_corte][0])
+
+        # 1. Vetores Mensais (retrocompatíveis para a tabela analítica mensal)
         bl_pcts: List[float] = []
         bl_pvs: List[float] = []
-        raw_p50_pcts: List[float] = []
-        raw_p80_pcts: List[float] = []
-        raw_mit_p80_pcts: List[float] = []
-
         for dt_str, _ in periodos:
             dt_ref = datetime.date.fromisoformat(dt_str)
-            soma_pv_mes = 0.0
-            soma_p50_mes = 0.0
-            soma_p80_mes = 0.0
-            soma_mit_mes = 0.0
-            for p in pacs:
-                pv_p = p.get("custo_planejado_pv_brl", 0.0)
-                f_bl = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, 0.0)
-                f_p50 = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, atraso_p50_dias)
-                f_p80 = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, atraso_p80_dias)
-                f_mit = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, atraso_mit_p80_dias)
-                soma_pv_mes += pv_p * f_bl
-                soma_p50_mes += pv_p * f_p50
-                soma_p80_mes += pv_p * f_p80
-                soma_mit_mes += pv_p * f_mit
-
-            bl_pcts.append(round((soma_pv_mes / pv_total) * 100.0, 2))
-            bl_pvs.append(round(soma_pv_mes, 2))
-            raw_p50_pcts.append(round((soma_p50_mes / pv_total) * 100.0, 2))
-            raw_p80_pcts.append(round((soma_p80_mes / pv_total) * 100.0, 2))
-            raw_mit_p80_pcts.append(round((soma_mit_mes / pv_total) * 100.0, 2))
-
-        # Determinar índice do mês de corte atual
-        # Quando há medição de campo (avanco_global_pct > 0), posiciona o corte no mês correspondente do cronograma (Mai/23 = idx 8)
-        if avanco_global_pct <= 0.01:
-            idx_corte = 0
-        else:
-            idx_corte = 8
+            soma_pv_mes = sum(
+                p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, 0.0)
+                for p in pacs
+            )
+            pct_bl = 100.0 if dt_ref >= dt_fim_bl_esc else round((soma_pv_mes / pv_total) * 100.0, 2)
+            bl_pcts.append(pct_bl)
+            bl_pvs.append(round((pct_bl / 100.0) * pv_total, 2))
 
         bl_no_corte = max(0.5, bl_pcts[idx_corte])
         fator_real = avanco_atual_esc_pct / bl_no_corte
@@ -575,13 +606,8 @@ def gerar_curva_s_eva(
         tend_mit_p80_pcts: List[Any] = []
         tend_mit_p80_evs: List[Any] = []
 
-        # Construir Curva Realizada (até idx_corte) e Curvas de Tendência (Inercial P50/P80 e Otimizada Mitigada P80)
-        restante_pct = max(0.0, 100.0 - avanco_atual_esc_pct)
-        base_futura_p50 = max(0.1, 100.0 - raw_p50_pcts[idx_corte])
-        base_futura_p80 = max(0.1, 100.0 - raw_p80_pcts[idx_corte])
-        base_futura_mit = max(0.1, 100.0 - raw_mit_p80_pcts[idx_corte])
-
-        for i in range(len(periodos)):
+        for i, (dt_str, _) in enumerate(periodos):
+            dt_ref = datetime.date.fromisoformat(dt_str)
             if i < idx_corte:
                 r_pct = round(min(avanco_atual_esc_pct, bl_pcts[i] * fator_real), 2)
                 real_pcts.append(r_pct)
@@ -606,33 +632,67 @@ def gerar_curva_s_eva(
             else:
                 real_pcts.append(None)
                 real_evs.append(None)
-
-                ganho_p50 = max(0.0, raw_p50_pcts[i] - raw_p50_pcts[idx_corte]) / base_futura_p50
-                ganho_p80 = max(0.0, raw_p80_pcts[i] - raw_p80_pcts[idx_corte]) / base_futura_p80
-                ganho_mit = max(0.0, raw_mit_p80_pcts[i] - raw_mit_p80_pcts[idx_corte]) / base_futura_mit
-
-                if i == len(periodos) - 2:
-                    teto_out_p50 = round(100.0 - min(18.0, (atraso_p50_dias / 391.0) * 100.0 * 1.15), 2)
-                    teto_out_p80 = round(100.0 - min(22.0, (atraso_p80_dias / 391.0) * 100.0 * 1.25), 2)
-                    teto_out_mit = round(100.0 - min(16.0, (atraso_mit_p80_dias / 391.0) * 100.0 * 1.10), 2)
-                    val_p50 = min(teto_out_p50, round(avanco_atual_esc_pct + restante_pct * ganho_p50, 2))
-                    val_p80 = min(teto_out_p80, round(avanco_atual_esc_pct + restante_pct * ganho_p80, 2))
-                    val_mit = max(val_p80, min(teto_out_mit, round(avanco_atual_esc_pct + restante_pct * ganho_mit, 2)))
-                elif i == len(periodos) - 1:
-                    val_p50 = 100.0
-                    val_p80 = 100.0
-                    val_mit = 100.0
-                else:
-                    val_p50 = min(99.0, round(avanco_atual_esc_pct + restante_pct * (ganho_p50 ** 1.08), 2))
-                    val_p80 = min(98.5, round(avanco_atual_esc_pct + restante_pct * (ganho_p80 ** 1.18), 2))
-                    val_mit = max(val_p80, min(99.5, round(avanco_atual_esc_pct + restante_pct * (ganho_mit ** 1.04), 2)))
-
+                val_p50 = avaliar_tendencia_suave(dt_ref, dt_corte, dt_fim_p50_esc, avanco_atual_esc_pct, pacs, pv_total, atraso_p50_dias, 1.02)
+                val_iner = avaliar_tendencia_suave(dt_ref, dt_corte, dt_fim_iner_esc, avanco_atual_esc_pct, pacs, pv_total, atraso_p80_dias, 1.12)
+                val_mit = max(val_iner, avaliar_tendencia_suave(dt_ref, dt_corte, dt_fim_mit_esc, avanco_atual_esc_pct, pacs, pv_total, atraso_mit_p80_dias, 0.96))
                 tend_p50_pcts.append(val_p50)
-                tend_p80_pcts.append(val_p80)
-                tend_p50_evs.append(round((val_p50 / 100.0) * pv_total, 2))
-                tend_p80_evs.append(round((val_p80 / 100.0) * pv_total, 2))
+                tend_p80_pcts.append(val_iner)
                 tend_mit_p80_pcts.append(val_mit)
+                tend_p50_evs.append(round((val_p50 / 100.0) * pv_total, 2))
+                tend_p80_evs.append(round((val_iner / 100.0) * pv_total, 2))
                 tend_mit_p80_evs.append(round((val_mit / 100.0) * pv_total, 2))
+
+        # 2. Série Temporal Contínua de Alta Resolução (Eixo X real em datas exatas)
+        # Passos quinzenais + datas exatas dos marcos de 100% (15/Out, 25/Out, 01/Nov, etc.)
+        dt_ini_eixo = datetime.date(2022, 9, 19)
+        dt_fim_eixo = max(datetime.date(2023, 11, 15), dt_fim_iner_esc + datetime.timedelta(days=10))
+        datas_set = set()
+        cur_d = dt_ini_eixo
+        while cur_d <= dt_fim_eixo:
+            datas_set.add(cur_d)
+            cur_d += datetime.timedelta(days=14)
+        for dt_str, _ in periodos:
+            d_p = datetime.date.fromisoformat(dt_str)
+            if dt_ini_eixo <= d_p <= dt_fim_eixo:
+                datas_set.add(d_p)
+        for d_marco in (dt_corte, dt_fim_bl_esc, dt_fim_p50_esc, dt_fim_mit_esc, dt_fim_iner_esc, dt_fim_eixo):
+            if dt_ini_eixo <= d_marco <= dt_fim_eixo:
+                datas_set.add(d_marco)
+        datas_ord = sorted(datas_set)
+
+        pts_bl_cont = []
+        pts_real_cont = []
+        pts_iner_cont = []
+        pts_mit_cont = []
+
+        for d_ref in datas_ord:
+            iso = d_ref.isoformat()
+            # Baseline encerra exatamente em dt_fim_bl_esc (100% em 15/Out/2023)
+            if d_ref <= dt_fim_bl_esc:
+                s_pv = sum(p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), d_ref, 0.0) for p in pacs)
+                v_bl = 100.0 if d_ref == dt_fim_bl_esc else round((s_pv / pv_total) * 100.0, 2)
+                pts_bl_cont.append({"data": iso, "pct": v_bl, "brl": round((v_bl / 100.0) * pv_total, 2)})
+
+            # Realizado até dt_corte
+            if d_ref <= dt_corte:
+                s_pv = sum(p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), d_ref, 0.0) for p in pacs)
+                v_bl_r = (s_pv / pv_total) * 100.0
+                v_r = round(avanco_atual_esc_pct, 2) if d_ref == dt_corte else round(min(avanco_atual_esc_pct, v_bl_r * fator_real), 2)
+                pts_real_cont.append({"data": iso, "pct": v_r, "brl": round((v_r / 100.0) * pv_total, 2)})
+
+            # Tendência Otimizada Com Mitigação P80: de dt_corte até dt_fim_mit_esc (100% exato em 25/Out/2023)
+            if dt_corte <= d_ref <= dt_fim_mit_esc:
+                v_m = round(avanco_atual_esc_pct, 2) if d_ref == dt_corte else (
+                    100.0 if d_ref == dt_fim_mit_esc else avaliar_tendencia_suave(d_ref, dt_corte, dt_fim_mit_esc, avanco_atual_esc_pct, pacs, pv_total, atraso_mit_p80_dias, 0.96)
+                )
+                pts_mit_cont.append({"data": iso, "pct": v_m, "brl": round((v_m / 100.0) * pv_total, 2)})
+
+            # Tendência Inercial Sem Mitigação P80: de dt_corte até dt_fim_iner_esc (100% exato em 01/Nov/2023)
+            if dt_corte <= d_ref <= dt_fim_iner_esc:
+                v_in = round(avanco_atual_esc_pct, 2) if d_ref == dt_corte else (
+                    100.0 if d_ref == dt_fim_iner_esc else avaliar_tendencia_suave(d_ref, dt_corte, dt_fim_iner_esc, avanco_atual_esc_pct, pacs, pv_total, atraso_p80_dias, 1.12)
+                )
+                pts_iner_cont.append({"data": iso, "pct": v_in, "brl": round((v_in / 100.0) * pv_total, 2)})
 
         series_por_escopo[esc] = {
             "pv_total_brl": round(pv_total, 2),
@@ -650,9 +710,23 @@ def gerar_curva_s_eva(
             "tendencia_p50_ev_brl": tend_p50_evs,
             "tendencia_p80_pct": tend_p80_pcts,
             "tendencia_p80_ev_brl": tend_p80_evs,
-            # Nova série PREDITIVO v2.0: Tendência Otimizada com Medidas Mitigadoras (Ciano Tracejado)
             "tendencia_otimizada_p80_pct": tend_mit_p80_pcts,
-            "tendencia_otimizada_p80_ev_brl": tend_mit_p80_evs
+            "tendencia_otimizada_p80_ev_brl": tend_mit_p80_evs,
+            # Eixo Temporal Contínuo Real (PREDITIVO v2.0)
+            "curva_continua": {
+                "data_inicio_eixo": dt_ini_eixo.isoformat(),
+                "data_fim_eixo": dt_fim_eixo.isoformat(),
+                "data_corte": dt_corte.isoformat(),
+                "marcos_100pct": {
+                    "baseline": dt_fim_bl_esc.isoformat(),
+                    "mitigado_p80": dt_fim_mit_esc.isoformat(),
+                    "inercial_p80": dt_fim_iner_esc.isoformat()
+                },
+                "baseline_pts": pts_bl_cont,
+                "realizado_pts": pts_real_cont,
+                "otimizada_p80_pts": pts_mit_cont,
+                "inercial_p80_pts": pts_iner_cont
+            }
         }
 
     return {

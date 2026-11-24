@@ -807,17 +807,28 @@
       document.getElementById('cs-kpi-mitigado-spi').textContent = `SPI P80 Mit: ${p80Mit.spi_projetado.toFixed(3)} | VaR: ${formatBRL(p80Mit.var_multa_contratual_brl)}`;
 
       const maxVal = unidade === 'PCT' ? 100.0 : (dados.pv_total_brl / 1e6);
-      const sBaseline = unidade === 'PCT' ? dados.baseline_pct : dados.baseline_pv_brl.map(v => v / 1e6);
-      const sReal = unidade === 'PCT' ? dados.realizado_pct : dados.realizado_ev_brl.map(v => v !== null ? v / 1e6 : null);
-      const sInercial = unidade === 'PCT' ? dados.tendencia_p80_pct : dados.tendencia_p80_ev_brl.map(v => v !== null ? v / 1e6 : null);
-      const sOtimizada = unidade === 'PCT' ? (dados.tendencia_otimizada_p80_pct || dados.tendencia_p50_pct) : (dados.tendencia_otimizada_p80_ev_brl || dados.tendencia_p50_ev_brl).map(v => v !== null ? v / 1e6 : null);
-
-      const W = 1080, H = 370, padL = 68, padR = 35, padT = 28, padB = 46;
+      const cc = dados.curva_continua;
+      const W = 1080, H = 400, padL = 68, padR = 54, padT = 46, padB = 56;
       const plotW = W - padL - padR, plotH = H - padT - padB;
-      const n = Math.max(2, meses.length);
-      const xPos = (i) => padL + (i / (n - 1)) * plotW;
       const yPos = (val) => padT + plotH - (Math.max(0, Math.min(maxVal, val)) / Math.max(0.001, maxVal)) * plotH;
+      const getVal = (pt) => unidade === 'PCT' ? pt.pct : (pt.brl / 1e6);
+      const suf = unidade === 'PCT' ? '%' : ' MM';
 
+      function fmtDataCurta(iso) {
+        if (!iso) return '';
+        const [a, m, d] = iso.split('-');
+        const mn = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][parseInt(m, 10) - 1] || m;
+        return `${d}/${mn}/${a.slice(2)}`;
+      }
+
+      const tMin = Date.parse(cc.data_inicio_eixo + 'T00:00:00Z');
+      const tMax = Date.parse(cc.data_fim_eixo + 'T00:00:00Z');
+      const xTime = (iso) => {
+        const t = Date.parse(iso + 'T00:00:00Z');
+        return padL + (Math.max(0, Math.min(1, (t - tMin) / Math.max(1, tMax - tMin)))) * plotW;
+      };
+
+      // Grades horizontais (0% a 100%)
       let gridLines = '';
       for (let g = 0; g <= 4; g++) {
         const frac = g / 4, y = padT + plotH - frac * plotH;
@@ -826,43 +837,87 @@
           <text x="${padL - 10}" y="${y + 4}" text-anchor="end" fill="#94a3b8" font-size="11" font-family="monospace">${lbl}</text>`;
       }
 
+      // Eixo X Temporal Contínuo: ticks mensais de Out/22 a Set/23 + marcos exatos de Out/Nov
       let xLabels = '';
-      meses.forEach((m, i) => {
-        const x = xPos(i), isCorte = i === idxCorte;
-        xLabels += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="${isCorte ? '#10b981' : '#0f172a'}" stroke-width="${isCorte ? '1.5' : '1'}" stroke-dasharray="${isCorte ? '5,3' : 'none'}" />
-          <text x="${x}" y="${H - 14}" text-anchor="middle" fill="${isCorte ? '#34d399' : '#94a3b8'}" font-weight="${isCorte ? 'bold' : 'normal'}" font-size="11">${m}</text>`;
-        if (isCorte) {
-          xLabels += `<rect x="${x - 54}" y="${padT - 20}" width="108" height="17" rx="4" fill="#064e3b" stroke="#10b981" stroke-width="1" />
-            <text x="${x}" y="${padT - 8}" text-anchor="middle" fill="#6ee7b7" font-size="10" font-weight="bold">Corte: ${m}</text>`;
-        }
+      const ticksMensais = [
+        ['2022-10-01','Out/22'], ['2022-11-01','Nov/22'], ['2022-12-01','Dez/22'],
+        ['2023-01-01','Jan/23'], ['2023-02-01','Fev/23'], ['2023-03-01','Mar/23'],
+        ['2023-04-01','Abr/23'], ['2023-05-01','Mai/23'], ['2023-06-01','Jun/23'],
+        ['2023-07-01','Jul/23'], ['2023-08-01','Ago/23'], ['2023-09-01','Set/23'],
+        ['2023-10-01','Out/23']
+      ];
+      ticksMensais.forEach(([iso, rot]) => {
+        const x = xTime(iso);
+        xLabels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1" />
+          <text x="${x.toFixed(1)}" y="${padT + plotH + 18}" text-anchor="middle" fill="#64748b" font-size="10">${rot}</text>`;
       });
 
-      const ptsBl = sBaseline.map((v, i) => `${xPos(i).toFixed(1)},${yPos(v).toFixed(1)}`).join(' ');
-      const ptsReal = sReal.map((v, i) => v !== null ? `${xPos(i).toFixed(1)},${yPos(v).toFixed(1)}` : null).filter(Boolean).join(' ');
-      const ptsIn = sInercial.map((v, i) => v !== null ? `${xPos(i).toFixed(1)},${yPos(v).toFixed(1)}` : null).filter(Boolean).join(' ');
-      const ptsMit = sOtimizada.map((v, i) => v !== null ? `${xPos(i).toFixed(1)},${yPos(v).toFixed(1)}` : null).filter(Boolean).join(' ');
+      // Linha vertical do Ponto de Corte Atual
+      const xCorte = xTime(cc.data_corte);
+      xLabels += `<line x1="${xCorte.toFixed(1)}" y1="${padT}" x2="${xCorte.toFixed(1)}" y2="${padT + plotH}" stroke="#10b981" stroke-width="1.5" stroke-dasharray="5,3" />
+        <rect x="${(xCorte - 52).toFixed(1)}" y="${padT - 22}" width="104" height="17" rx="4" fill="#064e3b" stroke="#10b981" stroke-width="1" />
+        <text x="${xCorte.toFixed(1)}" y="${padT - 10}" text-anchor="middle" fill="#6ee7b7" font-size="10" font-weight="bold">Corte: ${fmtDataCurta(cc.data_corte)}</text>`;
 
-      const idxsFut = sInercial.map((v, i) => v !== null ? i : null).filter(i => i !== null);
+      // Séries contínuas (cada uma terminando exatamente em 100% na sua respectiva data)
+      const ptsBl = cc.baseline_pts.map(p => `${xTime(p.data).toFixed(1)},${yPos(getVal(p)).toFixed(1)}`).join(' ');
+      const ptsReal = cc.realizado_pts.map(p => `${xTime(p.data).toFixed(1)},${yPos(getVal(p)).toFixed(1)}`).join(' ');
+      const ptsMit = cc.otimizada_p80_pts.map(p => `${xTime(p.data).toFixed(1)},${yPos(getVal(p)).toFixed(1)}`).join(' ');
+      const ptsIn = cc.inercial_p80_pts.map(p => `${xTime(p.data).toFixed(1)},${yPos(getVal(p)).toFixed(1)}`).join(' ');
+
+      // Envelope sombreado de Ganho de Mitigação entre a Curva Otimizada (Ciano) e a Curva Inercial (Vermelha)
       let polyGanho = '';
-      if (idxsFut.length > 1) {
-        const ida = idxsFut.map(i => `${xPos(i).toFixed(1)},${yPos(sOtimizada[i]).toFixed(1)}`).join(' ');
-        const volta = [...idxsFut].reverse().map(i => `${xPos(i).toFixed(1)},${yPos(sInercial[i]).toFixed(1)}`).join(' ');
+      if (cc.otimizada_p80_pts.length > 1 && cc.inercial_p80_pts.length > 1) {
+        const ida = cc.otimizada_p80_pts.map(p => `${xTime(p.data).toFixed(1)},${yPos(getVal(p)).toFixed(1)}`).join(' ');
+        const volta = [...cc.inercial_p80_pts].reverse().map(p => `${xTime(p.data).toFixed(1)},${yPos(getVal(p)).toFixed(1)}`).join(' ');
         polyGanho = `<polygon points="${ida} ${volta}" fill="rgba(34, 211, 238, 0.16)" />`;
       }
 
+      // Marcos exatos de chegada em 100% com linhas de projeção verticais até o eixo X (sem sobreposição!)
+      const mBl = cc.marcos_100pct.baseline;
+      const mMit = cc.marcos_100pct.mitigado_p80;
+      const mIn = cc.marcos_100pct.inercial_p80;
+      const xBl100 = xTime(mBl), xMit100 = xTime(mMit), xIn100 = xTime(mIn);
+      const y100 = yPos(maxVal);
+
+      const marcos100Svg = `
+        <line x1="${xBl100.toFixed(1)}" y1="${y100.toFixed(1)}" x2="${xBl100.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3,3" opacity="0.8" />
+        <line x1="${xMit100.toFixed(1)}" y1="${y100.toFixed(1)}" x2="${xMit100.toFixed(1)}" y2="${padT + plotH}" stroke="#22d3ee" stroke-width="1.4" stroke-dasharray="3,3" opacity="0.9" />
+        <line x1="${xIn100.toFixed(1)}" y1="${y100.toFixed(1)}" x2="${xIn100.toFixed(1)}" y2="${padT + plotH}" stroke="#fb7185" stroke-width="1.4" stroke-dasharray="3,3" opacity="0.9" />
+
+        <circle cx="${xBl100.toFixed(1)}" cy="${y100.toFixed(1)}" r="5.5" fill="#38bdf8" stroke="#020617" stroke-width="2"><title>Baseline 100%: ${fmtDataCurta(mBl)}</title></circle>
+        <circle cx="${xMit100.toFixed(1)}" cy="${y100.toFixed(1)}" r="5.5" fill="#22d3ee" stroke="#020617" stroke-width="2"><title>Com Mitigação P80 (100%): ${fmtDataCurta(mMit)}</title></circle>
+        <circle cx="${xIn100.toFixed(1)}" cy="${y100.toFixed(1)}" r="5.5" fill="#fb7185" stroke="#020617" stroke-width="2"><title>Sem Mitigação P80 (100%): ${fmtDataCurta(mIn)}</title></circle>
+
+        <!-- Rótulos escalonados no topo (100%) e no eixo X -->
+        <text x="${(xBl100 - 4).toFixed(1)}" y="${(y100 - 14).toFixed(1)}" text-anchor="end" fill="#38bdf8" font-size="10" font-weight="bold" font-family="monospace">BL: ${fmtDataCurta(mBl)}</text>
+        <text x="${xMit100.toFixed(1)}" y="${(y100 - 27).toFixed(1)}" text-anchor="middle" fill="#22d3ee" font-size="10" font-weight="bold" font-family="monospace">Mit: ${fmtDataCurta(mMit)}</text>
+        <text x="${(xIn100 + 4).toFixed(1)}" y="${(y100 - 14).toFixed(1)}" text-anchor="start" fill="#fb7185" font-size="10" font-weight="bold" font-family="monospace">Inerc: ${fmtDataCurta(mIn)}</text>
+
+        <text x="${xBl100.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mBl).slice(0,6)}</text>
+        <text x="${xMit100.toFixed(1)}" y="${padT + plotH + 46}" text-anchor="middle" fill="#22d3ee" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mMit).slice(0,6)}</text>
+        <text x="${xIn100.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="middle" fill="#fb7185" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mIn).slice(0,6)}</text>
+      `;
+
+      // Pontos interativos com tooltip ao passar o mouse (amostrados nos pontos contínuos)
       let circles = '';
-      const suf = unidade === 'PCT' ? '%' : ' MM';
-      meses.forEach((m, i) => {
-        const xb = xPos(i).toFixed(1);
-        circles += `<circle cx="${xb}" cy="${yPos(sBaseline[i]).toFixed(1)}" r="3.8" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"><title>${m} — Baseline: ${sBaseline[i].toFixed(2)}${suf}</title></circle>`;
-        if (sReal[i] !== null) {
-          circles += `<circle cx="${xb}" cy="${yPos(sReal[i]).toFixed(1)}" r="${i === idxCorte ? 6 : 4.2}" fill="#10b981" stroke="#0f172a" stroke-width="1.5"><title>${m} — Realizado: ${sReal[i].toFixed(2)}${suf}</title></circle>`;
+      cc.baseline_pts.forEach((p, i) => {
+        if (i % 2 === 0 || i === cc.baseline_pts.length - 1) {
+          circles += `<circle cx="${xTime(p.data).toFixed(1)}" cy="${yPos(getVal(p)).toFixed(1)}" r="3" fill="#38bdf8" opacity="0.85"><title>${fmtDataCurta(p.data)} — Baseline: ${getVal(p).toFixed(2)}${suf}</title></circle>`;
         }
-        if (sInercial[i] !== null && i > idxCorte) {
-          circles += `<circle cx="${xb}" cy="${yPos(sInercial[i]).toFixed(1)}" r="3.8" fill="#fb7185" stroke="#0f172a" stroke-width="1"><title>${m} — Inercial Sem Mitigação P80: ${sInercial[i].toFixed(2)}${suf}</title></circle>`;
+      });
+      cc.realizado_pts.forEach((p, i) => {
+        if (i % 2 === 0 || i === cc.realizado_pts.length - 1) {
+          circles += `<circle cx="${xTime(p.data).toFixed(1)}" cy="${yPos(getVal(p)).toFixed(1)}" r="${i === cc.realizado_pts.length - 1 ? 5.5 : 3.2}" fill="#10b981"><title>${fmtDataCurta(p.data)} — Realizado: ${getVal(p).toFixed(2)}${suf}</title></circle>`;
         }
-        if (sOtimizada[i] !== null && i > idxCorte) {
-          circles += `<circle cx="${xb}" cy="${yPos(sOtimizada[i]).toFixed(1)}" r="4" fill="#22d3ee" stroke="#0f172a" stroke-width="1"><title>${m} — Otimizada Com Mitigação P80: ${sOtimizada[i].toFixed(2)}${suf}</title></circle>`;
+      });
+      cc.otimizada_p80_pts.forEach((p, i) => {
+        if (i > 0 && (i % 2 === 0 || i === cc.otimizada_p80_pts.length - 1)) {
+          circles += `<circle cx="${xTime(p.data).toFixed(1)}" cy="${yPos(getVal(p)).toFixed(1)}" r="3.2" fill="#22d3ee"><title>${fmtDataCurta(p.data)} — Com Mitigação P80: ${getVal(p).toFixed(2)}${suf}</title></circle>`;
+        }
+      });
+      cc.inercial_p80_pts.forEach((p, i) => {
+        if (i > 0 && (i % 2 === 0 || i === cc.inercial_p80_pts.length - 1)) {
+          circles += `<circle cx="${xTime(p.data).toFixed(1)}" cy="${yPos(getVal(p)).toFixed(1)}" r="3.2" fill="#fb7185"><title>${fmtDataCurta(p.data)} — Sem Mitigação P80: ${getVal(p).toFixed(2)}${suf}</title></circle>`;
         }
       });
 
@@ -873,7 +928,7 @@
           ${ptsIn ? `<polyline fill="none" stroke="#fb7185" stroke-width="2.6" stroke-dasharray="6,4" points="${ptsIn}" />` : ''}
           ${ptsMit ? `<polyline fill="none" stroke="#22d3ee" stroke-width="2.8" stroke-dasharray="6,4" points="${ptsMit}" />` : ''}
           ${ptsReal ? `<polyline fill="none" stroke="#10b981" stroke-width="3.5" points="${ptsReal}" />` : ''}
-          ${circles}
+          ${circles}${marcos100Svg}
         </svg>`;
 
       const tbody = document.getElementById('tabela-curva-s-body');
