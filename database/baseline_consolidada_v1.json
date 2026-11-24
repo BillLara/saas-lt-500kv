@@ -5,7 +5,7 @@
     "status": "ATIVA",
     "limiar_risco_toleravel_pct": 4.5,
     "validado_pela_ia": true,
-    "data_validacao": "2026-10-28T13:23:30.761769"
+    "data_validacao": "2026-11-24T14:30:47.570052"
   },
   "resumo_executivo": {
     "empreendimento": "LT 500 kV SE UTE GNA II - SE CAMPOS 2",
@@ -54,6 +54,150 @@
       "tipo": "AUDITORIA_MDE_00071_DIVERGENCIA_PROFUNDIDADE_E_TURFA",
       "severidade": "ALERTA_TATICO",
       "mensagem": "1) A Lista de Construção Rev.5 (Mar/2023) aumentou a profundidade mínima das estacas helicoidais de 5,0m/6,0m (previstos na MDE-00071 Rev.0 de Jan/2023) para 6,6m e 7,0m em 75 das 84 torres. 2) Identificadas 19 torres com NSPT = 0 (solo muito mole/turfa com NA superficial até 0,36m, ex: 10/1, 14/2, 15/2, 18/1, 20/2), exigindo extensões lisas extras até atingir o torque mínimo."
+    }
+  ],
+  "auditoria_consistencia_mpp": {
+    "arquivo_analisado": "03-CRO-14022-619-P-RAI-0001_R0D_06-09-22.mpp",
+    "total_links_logicos_rede": 133,
+    "total_pacotes_construcao_folha": 27,
+    "tarefas_criticas_cpm_qtd": 21,
+    "tarefas_quase_criticas_qtd": 2,
+    "tarefas_absorviveis_qtd": 4,
+    "open_ends_sem_predecessora": [],
+    "open_ends_sem_sucessora": [
+      {
+        "uid": 74,
+        "id_tarefa": 175,
+        "nome": "Seccionamento de cerca",
+        "folga_dias": 143
+      }
+    ],
+    "hard_constraints_detectadas": [],
+    "taxa_open_ends_pct": 3.7,
+    "taxa_hard_constraints_pct": 0.0,
+    "indice_integridade_rede_pct": 96.3,
+    "modo_calculo_ativo": "MODO_NATIVO_CPM",
+    "justificativa_modo_calculo": "Rede lógica íntegra (133 vínculos em TBkndCons; apenas 1 Open End em 27 pacotes construtivos = 3.7%, e 0 Hard Constraints = 0.0%). Motor operando em Modo Nativo CPM utilizando Critical e TotalSlack reais do arquivo .mpp."
+  },
+  "tabela_produtividade_parametrica": [
+    {
+      "disciplina": "Fundações (Cravação Helicoidal)",
+      "etapa_macro": "FUNDACAO",
+      "uid_mpp": 67,
+      "pacote_referencia_mpp": "Escavação / Cravação de estacas",
+      "classificacao_cpm": "CRITICO",
+      "folga_total_dias": 0,
+      "escopo_quantitativo": "84 torres (37,46 km)",
+      "duracao_baseline_dias": 171.0,
+      "meta_torres_dia": 0.491,
+      "meta_torres_semana": 3.44,
+      "meta_ton_dia": null,
+      "meta_km_dia": null,
+      "equipes_baseline": 4,
+      "descricao_equipes": "4 Equipes Cravação Mecanizada",
+      "meta_por_equipe_semana": 0.86
+    },
+    {
+      "disciplina": "Montagem Autoportantes (CPM)",
+      "etapa_macro": "MONTAGEM",
+      "uid_mpp": 78,
+      "pacote_referencia_mpp": "Montagem de estruturas autoportantes",
+      "classificacao_cpm": "CRITICO",
+      "folga_total_dias": 0,
+      "escopo_quantitativo": "51 torres (1793.3 ton)",
+      "duracao_baseline_dias": 120.0,
+      "meta_torres_dia": 0.425,
+      "meta_torres_semana": 2.98,
+      "meta_ton_dia": 14.94,
+      "meta_km_dia": null,
+      "equipes_baseline": 3,
+      "descricao_equipes": "3 Frentes Guindaste/Mastro",
+      "meta_por_equipe_semana": 0.99
+    },
+    {
+      "disciplina": "Montagem Estaiadas GNEL (Folga 10d)",
+      "etapa_macro": "MONTAGEM",
+      "uid_mpp": 81,
+      "pacote_referencia_mpp": "Içamento / Giro / Prumo / Revisão de estruturas estaiadas",
+      "classificacao_cpm": "ABSORVIVEL",
+      "folga_total_dias": 10,
+      "escopo_quantitativo": "33 torres (385.6 ton)",
+      "duracao_baseline_dias": 120.0,
+      "meta_torres_dia": 0.275,
+      "meta_torres_semana": 1.93,
+      "meta_ton_dia": 3.21,
+      "meta_km_dia": null,
+      "equipes_baseline": 2,
+      "descricao_equipes": "2 Frentes Giro/Estaiamento",
+      "meta_por_equipe_semana": 0.96
+    },
+    {
+      "disciplina": "Lançamento Condutores (4x CAL 993)",
+      "etapa_macro": "LANCAMENTO",
+      "uid_mpp": 84,
+      "pacote_referencia_mpp": "Lançamento dos Cabos condutores",
+      "classificacao_cpm": "CRITICO",
+      "folga_total_dias": 0,
+      "escopo_quantitativo": "37.464 km (85 vãos)",
+      "duracao_baseline_dias": 135.0,
+      "meta_torres_dia": 0.622,
+      "meta_torres_semana": 4.35,
+      "meta_ton_dia": null,
+      "meta_km_dia": 0.278,
+      "equipes_baseline": 2,
+      "descricao_equipes": "2 Frentes Puller-Tensioner",
+      "meta_por_equipe_semana": 2.17
+    },
+    {
+      "disciplina": "Grampeamento (Suspensões)",
+      "etapa_macro": "LANCAMENTO",
+      "uid_mpp": 86,
+      "pacote_referencia_mpp": "Grampeamento de cabos",
+      "classificacao_cpm": "CRITICO",
+      "folga_total_dias": 0,
+      "escopo_quantitativo": "49 torres Suspensão",
+      "duracao_baseline_dias": 135.0,
+      "meta_torres_dia": 0.363,
+      "meta_torres_semana": 2.54,
+      "meta_ton_dia": null,
+      "meta_km_dia": null,
+      "equipes_baseline": 2,
+      "descricao_equipes": "2 Equipes Linha/Grampeamento",
+      "meta_por_equipe_semana": 1.27
+    },
+    {
+      "disciplina": "Fechamento de Jumpers (Ancoragens)",
+      "etapa_macro": "LANCAMENTO",
+      "uid_mpp": 89,
+      "pacote_referencia_mpp": "Fechamento de Jumper",
+      "classificacao_cpm": "CRITICO",
+      "folga_total_dias": 0,
+      "escopo_quantitativo": "35 torres Ancoragem",
+      "duracao_baseline_dias": 48.0,
+      "meta_torres_dia": 0.729,
+      "meta_torres_semana": 5.1,
+      "meta_ton_dia": null,
+      "meta_km_dia": null,
+      "equipes_baseline": 2,
+      "descricao_equipes": "2 Equipes Jumper/Cadeias",
+      "meta_por_equipe_semana": 2.55
+    },
+    {
+      "disciplina": "Comissionamento & Entrega LT",
+      "etapa_macro": "COMISSIONAMENTO",
+      "uid_mpp": 91,
+      "pacote_referencia_mpp": "Comissionamento LT",
+      "classificacao_cpm": "CRITICO",
+      "folga_total_dias": 0,
+      "escopo_quantitativo": "84 torres + 2 pórticos",
+      "duracao_baseline_dias": 25.0,
+      "meta_torres_dia": 3.36,
+      "meta_torres_semana": 23.52,
+      "meta_ton_dia": null,
+      "meta_km_dia": null,
+      "equipes_baseline": 2,
+      "descricao_equipes": "2 Equipes Ensaios/Comiss.",
+      "meta_por_equipe_semana": 11.76
     }
   ],
   "ordem_batalha_inicial": {
@@ -115,6 +259,7 @@
       "regra_vinculo_torres": "RESUMO_CONSTRUCAO",
       "data_inicio_planejada": "2022-09-19",
       "data_fim_planejada": "2023-10-10",
+      "data_fim_mais_tarde": "2023-10-15",
       "duracao_dias": 387.0,
       "custo_planejado_pv_brl": 155076240.76,
       "qtd_torres_vinculadas": 84,
@@ -206,7 +351,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 5,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.217,
+      "produtividade_torres_semana": 1.52,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 62,
@@ -217,6 +372,7 @@
       "regra_vinculo_torres": "RESUMO_FUNDACAO",
       "data_inicio_planejada": "2022-09-19",
       "data_fim_planejada": "2023-05-25",
+      "data_fim_mais_tarde": "2023-10-15",
       "duracao_dias": 249.0,
       "custo_planejado_pv_brl": 71208477.9,
       "qtd_torres_vinculadas": 84,
@@ -308,7 +464,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 143,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.337,
+      "produtividade_torres_semana": 2.36,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 63,
@@ -319,6 +485,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2022-09-19",
       "data_fim_planejada": "2022-10-23",
+      "data_fim_mais_tarde": "2022-10-23",
       "duracao_dias": 35.0,
       "custo_planejado_pv_brl": 3956026.55,
       "qtd_torres_vinculadas": 84,
@@ -410,7 +577,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 2.4,
+      "produtividade_torres_semana": 16.8,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 64,
@@ -421,6 +598,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2022-09-29",
       "data_fim_planejada": "2022-12-17",
+      "data_fim_mais_tarde": "2022-12-17",
       "duracao_dias": 80.0,
       "custo_planejado_pv_brl": 4747231.86,
       "qtd_torres_vinculadas": 84,
@@ -512,7 +690,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 1.05,
+      "produtividade_torres_semana": 7.35,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 65,
@@ -523,6 +711,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2022-10-01",
       "data_fim_planejada": "2023-01-18",
+      "data_fim_mais_tarde": "2023-01-21",
       "duracao_dias": 110.0,
       "custo_planejado_pv_brl": 7120847.79,
       "qtd_torres_vinculadas": 84,
@@ -614,7 +803,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 3,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.764,
+      "produtividade_torres_semana": 5.35,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 66,
@@ -625,6 +824,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2022-11-03",
       "data_fim_planejada": "2023-04-21",
+      "data_fim_mais_tarde": "2023-04-21",
       "duracao_dias": 170.0,
       "custo_planejado_pv_brl": 2373615.93,
       "qtd_torres_vinculadas": 84,
@@ -716,7 +916,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.494,
+      "produtividade_torres_semana": 3.46,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 67,
@@ -727,6 +937,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2022-11-05",
       "data_fim_planejada": "2023-04-24",
+      "data_fim_mais_tarde": "2023-04-24",
       "duracao_dias": 171.0,
       "custo_planejado_pv_brl": 18988927.44,
       "qtd_torres_vinculadas": 84,
@@ -818,7 +1029,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 4,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.491,
+      "produtividade_torres_semana": 3.44,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 68,
@@ -829,6 +1050,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2022-12-01",
       "data_fim_planejada": "2023-04-29",
+      "data_fim_mais_tarde": "2023-04-29",
       "duracao_dias": 150.0,
       "custo_planejado_pv_brl": 3164821.24,
       "qtd_torres_vinculadas": 84,
@@ -920,7 +1142,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.56,
+      "produtividade_torres_semana": 3.92,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 69,
@@ -931,6 +1163,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2022-12-06",
       "data_fim_planejada": "2023-05-04",
+      "data_fim_mais_tarde": "2023-05-04",
       "duracao_dias": 150.0,
       "custo_planejado_pv_brl": 5538437.17,
       "qtd_torres_vinculadas": 84,
@@ -1022,7 +1255,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.56,
+      "produtividade_torres_semana": 3.92,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 70,
@@ -1033,6 +1276,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2022-12-11",
       "data_fim_planejada": "2023-05-09",
+      "data_fim_mais_tarde": "2023-05-09",
       "duracao_dias": 150.0,
       "custo_planejado_pv_brl": 4747231.86,
       "qtd_torres_vinculadas": 84,
@@ -1124,7 +1368,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.56,
+      "produtividade_torres_semana": 3.92,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 71,
@@ -1135,6 +1389,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2022-12-16",
       "data_fim_planejada": "2023-05-14",
+      "data_fim_mais_tarde": "2023-05-14",
       "duracao_dias": 150.0,
       "custo_planejado_pv_brl": 10285669.03,
       "qtd_torres_vinculadas": 84,
@@ -1226,7 +1481,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.56,
+      "produtividade_torres_semana": 3.92,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 72,
@@ -1237,6 +1502,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2022-12-26",
       "data_fim_planejada": "2023-05-24",
+      "data_fim_mais_tarde": "2023-05-24",
       "duracao_dias": 150.0,
       "custo_planejado_pv_brl": 3164821.24,
       "qtd_torres_vinculadas": 84,
@@ -1328,7 +1594,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.56,
+      "produtividade_torres_semana": 3.92,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 73,
@@ -1339,6 +1615,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2023-01-16",
       "data_fim_planejada": "2023-05-25",
+      "data_fim_mais_tarde": "2023-06-24",
       "duracao_dias": 130.0,
       "custo_planejado_pv_brl": 5538437.17,
       "qtd_torres_vinculadas": 84,
@@ -1430,7 +1707,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 30,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.646,
+      "produtividade_torres_semana": 4.52,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 74,
@@ -1441,6 +1728,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2023-02-15",
       "data_fim_planejada": "2023-05-25",
+      "data_fim_mais_tarde": "2023-10-15",
       "duracao_dias": 100.0,
       "custo_planejado_pv_brl": 1582410.62,
       "qtd_torres_vinculadas": 84,
@@ -1532,7 +1820,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 143,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 4,
+      "qtd_sucessoras": 0,
+      "eh_open_end": true,
+      "produtividade_torres_dia": 0.84,
+      "produtividade_torres_semana": 5.88,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 75,
@@ -1543,6 +1841,7 @@
       "regra_vinculo_torres": "RESUMO_MONTAGEM",
       "data_inicio_planejada": "2023-01-16",
       "data_fim_planejada": "2023-07-24",
+      "data_fim_mais_tarde": "2023-08-03",
       "duracao_dias": 190.0,
       "custo_planejado_pv_brl": 50637139.84,
       "qtd_torres_vinculadas": 84,
@@ -1634,7 +1933,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 10,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.442,
+      "produtividade_torres_semana": 3.09,
+      "produtividade_ton_dia": 11.47,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 76,
@@ -1645,6 +1954,7 @@
       "regra_vinculo_torres": "TODAS_TORRES",
       "data_inicio_planejada": "2023-01-16",
       "data_fim_planejada": "2023-03-16",
+      "data_fim_mais_tarde": "2023-03-16",
       "duracao_dias": 60.0,
       "custo_planejado_pv_brl": 3956026.55,
       "qtd_torres_vinculadas": 84,
@@ -1736,7 +2046,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 1.4,
+      "produtividade_torres_semana": 9.8,
+      "produtividade_ton_dia": 36.31,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 77,
@@ -1747,6 +2067,7 @@
       "regra_vinculo_torres": "TORRES_AUTOPORTANTES",
       "data_inicio_planejada": "2023-03-02",
       "data_fim_planejada": "2023-06-29",
+      "data_fim_mais_tarde": "2023-06-29",
       "duracao_dias": 120.0,
       "custo_planejado_pv_brl": 10285669.03,
       "qtd_torres_vinculadas": 51,
@@ -1805,7 +2126,17 @@
         "35/1",
         "36/2",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.425,
+      "produtividade_torres_semana": 2.98,
+      "produtividade_ton_dia": 14.94,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 78,
@@ -1816,6 +2147,7 @@
       "regra_vinculo_torres": "TORRES_AUTOPORTANTES",
       "data_inicio_planejada": "2023-03-17",
       "data_fim_planejada": "2023-07-14",
+      "data_fim_mais_tarde": "2023-07-14",
       "duracao_dias": 120.0,
       "custo_planejado_pv_brl": 13450490.27,
       "qtd_torres_vinculadas": 51,
@@ -1874,7 +2206,17 @@
         "35/1",
         "36/2",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.425,
+      "produtividade_torres_semana": 2.98,
+      "produtividade_ton_dia": 14.94,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 79,
@@ -1885,6 +2227,7 @@
       "regra_vinculo_torres": "TORRES_AUTOPORTANTES",
       "data_inicio_planejada": "2023-03-27",
       "data_fim_planejada": "2023-07-24",
+      "data_fim_mais_tarde": "2023-07-24",
       "duracao_dias": 120.0,
       "custo_planejado_pv_brl": 2373615.93,
       "qtd_torres_vinculadas": 51,
@@ -1943,7 +2286,17 @@
         "35/1",
         "36/2",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.425,
+      "produtividade_torres_semana": 2.98,
+      "produtividade_ton_dia": 14.94,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 80,
@@ -1954,6 +2307,7 @@
       "regra_vinculo_torres": "TORRES_ESTAIADAS",
       "data_inicio_planejada": "2023-03-17",
       "data_fim_planejada": "2023-07-14",
+      "data_fim_mais_tarde": "2023-07-24",
       "duracao_dias": 120.0,
       "custo_planejado_pv_brl": 8703258.41,
       "qtd_torres_vinculadas": 33,
@@ -1994,7 +2348,17 @@
         "35/2",
         "36/1",
         "37/1"
-      ]
+      ],
+      "folga_total_dias": 10,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.275,
+      "produtividade_torres_semana": 1.93,
+      "produtividade_ton_dia": 3.21,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 81,
@@ -2005,6 +2369,7 @@
       "regra_vinculo_torres": "TORRES_ESTAIADAS",
       "data_inicio_planejada": "2023-03-27",
       "data_fim_planejada": "2023-07-24",
+      "data_fim_mais_tarde": "2023-08-03",
       "duracao_dias": 120.0,
       "custo_planejado_pv_brl": 11868079.65,
       "qtd_torres_vinculadas": 33,
@@ -2045,7 +2410,17 @@
         "35/2",
         "36/1",
         "37/1"
-      ]
+      ],
+      "folga_total_dias": 10,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.275,
+      "produtividade_torres_semana": 1.93,
+      "produtividade_ton_dia": 3.21,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 82,
@@ -2056,6 +2431,7 @@
       "regra_vinculo_torres": "RESUMO_LANCAMENTO",
       "data_inicio_planejada": "2023-04-26",
       "data_fim_planejada": "2023-10-10",
+      "data_fim_mais_tarde": "2023-10-10",
       "duracao_dias": 168.0,
       "custo_planejado_pv_brl": 33230623.02,
       "qtd_torres_vinculadas": 84,
@@ -2147,7 +2523,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.5,
+      "produtividade_torres_semana": 3.5,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.223
     },
     {
       "uid_ms_project": 83,
@@ -2158,6 +2544,7 @@
       "regra_vinculo_torres": "TODAS_TORRES_POR_VAO",
       "data_inicio_planejada": "2023-04-26",
       "data_fim_planejada": "2023-08-28",
+      "data_fim_mais_tarde": "2023-08-28",
       "duracao_dias": 125.0,
       "custo_planejado_pv_brl": 6329642.48,
       "qtd_torres_vinculadas": 84,
@@ -2249,7 +2636,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 4,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.672,
+      "produtividade_torres_semana": 4.7,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.3
     },
     {
       "uid_ms_project": 84,
@@ -2260,6 +2657,7 @@
       "regra_vinculo_torres": "TODAS_TORRES_POR_VAO",
       "data_inicio_planejada": "2023-05-02",
       "data_fim_planejada": "2023-09-13",
+      "data_fim_mais_tarde": "2023-09-13",
       "duracao_dias": 135.0,
       "custo_planejado_pv_brl": 13450490.27,
       "qtd_torres_vinculadas": 84,
@@ -2351,7 +2749,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 4,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.622,
+      "produtividade_torres_semana": 4.35,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.278
     },
     {
       "uid_ms_project": 85,
@@ -2362,6 +2770,7 @@
       "regra_vinculo_torres": "TODAS_TORRES_POR_VAO",
       "data_inicio_planejada": "2023-05-09",
       "data_fim_planejada": "2023-09-20",
+      "data_fim_mais_tarde": "2023-09-20",
       "duracao_dias": 135.0,
       "custo_planejado_pv_brl": 3956026.55,
       "qtd_torres_vinculadas": 84,
@@ -2453,7 +2862,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.622,
+      "produtividade_torres_semana": 4.35,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.278
     },
     {
       "uid_ms_project": 86,
@@ -2464,6 +2883,7 @@
       "regra_vinculo_torres": "TORRES_SUSPENSAO",
       "data_inicio_planejada": "2023-05-11",
       "data_fim_planejada": "2023-09-22",
+      "data_fim_mais_tarde": "2023-09-22",
       "duracao_dias": 135.0,
       "custo_planejado_pv_brl": 3164821.24,
       "qtd_torres_vinculadas": 49,
@@ -2520,7 +2940,17 @@
         "35/2",
         "36/1",
         "37/1"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.363,
+      "produtividade_torres_semana": 2.54,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.278
     },
     {
       "uid_ms_project": 87,
@@ -2531,6 +2961,7 @@
       "regra_vinculo_torres": "TORRES_TRAVESSIA",
       "data_inicio_planejada": "2023-05-11",
       "data_fim_planejada": "2023-09-22",
+      "data_fim_mais_tarde": "2023-09-27",
       "duracao_dias": 135.0,
       "custo_planejado_pv_brl": 2373615.93,
       "qtd_torres_vinculadas": 14,
@@ -2552,7 +2983,17 @@
         "27/2",
         "29/1",
         "33/1"
-      ]
+      ],
+      "folga_total_dias": 5,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.104,
+      "produtividade_torres_semana": 0.73,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.278
     },
     {
       "uid_ms_project": 88,
@@ -2563,6 +3004,7 @@
       "regra_vinculo_torres": "TODAS_TORRES_POR_VAO",
       "data_inicio_planejada": "2023-05-23",
       "data_fim_planejada": "2023-09-24",
+      "data_fim_mais_tarde": "2023-09-24",
       "duracao_dias": 125.0,
       "custo_planejado_pv_brl": 1582410.62,
       "qtd_torres_vinculadas": 84,
@@ -2654,7 +3096,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.672,
+      "produtividade_torres_semana": 4.7,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.3
     },
     {
       "uid_ms_project": 89,
@@ -2665,6 +3117,7 @@
       "regra_vinculo_torres": "TORRES_ANCORAGEM",
       "data_inicio_planejada": "2023-08-24",
       "data_fim_planejada": "2023-10-10",
+      "data_fim_mais_tarde": "2023-10-10",
       "duracao_dias": 48.0,
       "custo_planejado_pv_brl": 2373615.93,
       "qtd_torres_vinculadas": 35,
@@ -2707,7 +3160,17 @@
         "35/1",
         "36/2",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.729,
+      "produtividade_torres_semana": 5.1,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.78
     },
     {
       "uid_ms_project": 90,
@@ -2718,6 +3181,7 @@
       "regra_vinculo_torres": "RESUMO_COMISSIONAMENTO",
       "data_inicio_planejada": "2023-09-21",
       "data_fim_planejada": "2023-10-15",
+      "data_fim_mais_tarde": "2023-10-15",
       "duracao_dias": 25.0,
       "custo_planejado_pv_brl": 3164821.24,
       "qtd_torres_vinculadas": 84,
@@ -2809,7 +3273,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 3.36,
+      "produtividade_torres_semana": 23.52,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 91,
@@ -2820,6 +3294,7 @@
       "regra_vinculo_torres": "TODAS_TORRES_COMISSIONAMENTO",
       "data_inicio_planejada": "2023-09-21",
       "data_fim_planejada": "2023-10-15",
+      "data_fim_mais_tarde": "2023-10-15",
       "duracao_dias": 25.0,
       "custo_planejado_pv_brl": 2373615.93,
       "qtd_torres_vinculadas": 84,
@@ -2911,7 +3386,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 3.36,
+      "produtividade_torres_semana": 23.52,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     },
     {
       "uid_ms_project": 92,
@@ -2922,6 +3407,7 @@
       "regra_vinculo_torres": "TODAS_TORRES_COMISSIONAMENTO",
       "data_inicio_planejada": "2023-10-15",
       "data_fim_planejada": "2023-10-15",
+      "data_fim_mais_tarde": "2023-10-15",
       "duracao_dias": 0.0,
       "custo_planejado_pv_brl": 791205.31,
       "qtd_torres_vinculadas": 84,
@@ -3013,7 +3499,17 @@
         "36/2",
         "37/1",
         "37/2"
-      ]
+      ],
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "produtividade_torres_dia": 0.0,
+      "produtividade_torres_semana": 0.0,
+      "produtividade_ton_dia": 0.0,
+      "produtividade_km_dia": 0.0
     }
   ],
   "estruturas": [
@@ -3056,7 +3552,12 @@
       "fase_aterramento": "",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "005",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": false,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 1,
@@ -3106,7 +3607,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "005",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 2,
@@ -3156,7 +3662,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "005",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 3,
@@ -3206,7 +3717,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "005",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 4,
@@ -3256,7 +3772,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "005",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 5,
@@ -3306,7 +3827,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "005",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 6,
@@ -3356,7 +3882,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "005",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 7,
@@ -3406,7 +3937,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "005",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 8,
@@ -3456,7 +3992,12 @@
       "fase_aterramento": "II",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "005",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 9,
@@ -3506,7 +4047,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "006",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 10,
@@ -3556,7 +4102,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "006",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 11,
@@ -3606,7 +4157,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "006",
-      "observacoes_projeto": "TRANSIÇÃO DE CABOS PARA-RAIOS: OPGW 16,7mm PARA OPGW 14,1mm"
+      "observacoes_projeto": "TRANSIÇÃO DE CABOS PARA-RAIOS: OPGW 16,7mm PARA OPGW 14,1mm",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 12,
@@ -3656,7 +4212,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "006",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 13,
@@ -3706,7 +4267,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "006",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 14,
@@ -3756,7 +4322,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "006",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 15,
@@ -3806,7 +4377,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "006",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 16,
@@ -3856,7 +4432,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "007",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 17,
@@ -3906,7 +4487,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "007",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 18,
@@ -3956,7 +4542,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "007",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 19,
@@ -4006,7 +4597,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "007",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 20,
@@ -4056,7 +4652,12 @@
       "fase_aterramento": "IV",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "007",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 21,
@@ -4106,7 +4707,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "007",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 22,
@@ -4156,7 +4762,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "007",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 23,
@@ -4206,7 +4817,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "007",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 24,
@@ -4256,7 +4872,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "008",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 25,
@@ -4306,7 +4927,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "008",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 26,
@@ -4356,7 +4982,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "008",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 27,
@@ -4406,7 +5037,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "008",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 28,
@@ -4456,7 +5092,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "008",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 29,
@@ -4506,7 +5147,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "008",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 30,
@@ -4556,7 +5202,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "008",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 31,
@@ -4606,7 +5257,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "009",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 32,
@@ -4656,7 +5312,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "009",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 33,
@@ -4706,7 +5367,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "009",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 34,
@@ -4756,7 +5422,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "009",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 35,
@@ -4806,7 +5477,12 @@
       "fase_aterramento": "V",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "009",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 36,
@@ -4856,7 +5532,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "009",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 37,
@@ -4906,7 +5587,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "010",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 38,
@@ -4956,7 +5642,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "010",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 39,
@@ -5006,7 +5697,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "010",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 40,
@@ -5056,7 +5752,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "010",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 41,
@@ -5106,7 +5807,12 @@
       "fase_aterramento": "II",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "010",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 42,
@@ -5156,7 +5862,12 @@
       "fase_aterramento": "II",
       "lote": "Trecho 1 (Norte-Sul: SE GNA II -> V15)",
       "folha_pp": "010",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 43,
@@ -5206,7 +5917,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "011",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 44,
@@ -5256,7 +5972,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "011",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 45,
@@ -5306,7 +6027,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "011",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 46,
@@ -5356,7 +6082,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "011",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 47,
@@ -5406,7 +6137,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "011",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 48,
@@ -5456,7 +6192,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "012",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 49,
@@ -5506,7 +6247,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "012",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 50,
@@ -5556,7 +6302,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "012",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 51,
@@ -5606,7 +6357,12 @@
       "fase_aterramento": "II",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "012",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 52,
@@ -5656,7 +6412,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "012",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 53,
@@ -5706,7 +6467,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "012",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 54,
@@ -5756,7 +6522,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "012",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 55,
@@ -5806,7 +6577,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "013",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 56,
@@ -5856,7 +6632,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "013",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 57,
@@ -5906,7 +6687,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "013",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 58,
@@ -5956,7 +6742,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "013",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 59,
@@ -6006,7 +6797,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "013",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 60,
@@ -6056,7 +6852,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "013",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 61,
@@ -6106,7 +6907,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "013",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 62,
@@ -6156,7 +6962,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "014",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 63,
@@ -6206,7 +7017,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "014",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 64,
@@ -6256,7 +7072,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "014",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 65,
@@ -6306,7 +7127,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "014",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 66,
@@ -6356,7 +7182,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "014",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 67,
@@ -6406,7 +7237,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "014",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 68,
@@ -6456,7 +7292,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "015",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 69,
@@ -6506,7 +7347,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "015",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 70,
@@ -6556,7 +7402,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "015",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 71,
@@ -6606,7 +7457,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "015",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 72,
@@ -6656,7 +7512,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "015",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 73,
@@ -6706,7 +7567,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "015",
-      "observacoes_projeto": "TRANSIÇÃO DE CABOS PARA-RAIOS: OPGW 14,1mm PARA OPGW 16,7mm"
+      "observacoes_projeto": "TRANSIÇÃO DE CABOS PARA-RAIOS: OPGW 14,1mm PARA OPGW 16,7mm",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 74,
@@ -6756,7 +7622,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "016",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 75,
@@ -6806,7 +7677,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "016",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 76,
@@ -6856,7 +7732,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "016",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 77,
@@ -6906,7 +7787,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "016",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 78,
@@ -6956,7 +7842,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "016",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 79,
@@ -7006,7 +7897,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "016",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 80,
@@ -7056,7 +7952,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "016",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 81,
@@ -7106,7 +8007,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "017",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 82,
@@ -7156,7 +8062,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "017",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 83,
@@ -7206,7 +8117,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "017",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 10,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "ABSORVIVEL"
     },
     {
       "sequencia": 84,
@@ -7256,7 +8172,12 @@
       "fase_aterramento": "I",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "017",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": true,
+      "criticidade_montagem_cpm": "CRITICO"
     },
     {
       "sequencia": 85,
@@ -7297,7 +8218,12 @@
       "fase_aterramento": "",
       "lote": "Trecho 2 (Sul-Norte: SE Campos 2 -> V16)",
       "folha_pp": "017",
-      "observacoes_projeto": ""
+      "observacoes_projeto": "",
+      "folga_fundacao_dias": 0,
+      "folga_montagem_dias": 0,
+      "folga_lancamento_dias": 0,
+      "pertence_caminho_critico_cpm": false,
+      "criticidade_montagem_cpm": "CRITICO"
     }
   ],
   "todas_tarefas_cronograma": [
@@ -7315,7 +8241,15 @@
       "data_fim_baseline": "2023-10-15",
       "data_inicio_planejada": "2022-05-16",
       "data_fim_planejada": "2023-10-15",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 2,
@@ -7331,7 +8265,15 @@
       "data_fim_baseline": "2022-08-30",
       "data_inicio_planejada": "2022-05-16",
       "data_fim_planejada": "2022-10-18",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 362,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 3,
@@ -7347,7 +8289,15 @@
       "data_fim_baseline": "2022-05-16",
       "data_inicio_planejada": "2022-05-16",
       "data_fim_planejada": "2022-05-16",
-      "data_fim_mais_tarde": "2022-05-16"
+      "data_fim_mais_tarde": "2022-05-16",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 6,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 4,
@@ -7363,7 +8313,15 @@
       "data_fim_baseline": "2022-05-16",
       "data_inicio_planejada": "2022-05-16",
       "data_fim_planejada": "2022-05-16",
-      "data_fim_mais_tarde": "2022-05-16"
+      "data_fim_mais_tarde": "2022-05-16",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 5,
@@ -7379,7 +8337,15 @@
       "data_fim_baseline": "2022-05-17",
       "data_inicio_planejada": "2022-05-17",
       "data_fim_planejada": "2022-05-17",
-      "data_fim_mais_tarde": "2022-05-17"
+      "data_fim_mais_tarde": "2022-05-17",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 6,
@@ -7395,7 +8361,15 @@
       "data_fim_baseline": "2022-05-16",
       "data_inicio_planejada": "2022-05-16",
       "data_fim_planejada": "2022-05-16",
-      "data_fim_mais_tarde": "2022-05-16"
+      "data_fim_mais_tarde": "2022-05-16",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 7,
@@ -7411,7 +8385,15 @@
       "data_fim_baseline": "2022-05-16",
       "data_inicio_planejada": "2022-05-16",
       "data_fim_planejada": "2022-05-16",
-      "data_fim_mais_tarde": "2022-05-16"
+      "data_fim_mais_tarde": "2022-05-16",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 3,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 8,
@@ -7427,7 +8409,15 @@
       "data_fim_baseline": "2022-08-19",
       "data_inicio_planejada": "2022-05-17",
       "data_fim_planejada": "2022-10-03",
-      "data_fim_mais_tarde": "2022-10-13"
+      "data_fim_mais_tarde": "2022-10-13",
+      "folga_total_dias": 10,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 9,
@@ -7443,7 +8433,15 @@
       "data_fim_baseline": "2022-07-18",
       "data_inicio_planejada": "2022-05-26",
       "data_fim_planejada": "2022-08-31",
-      "data_fim_mais_tarde": "2022-08-31"
+      "data_fim_mais_tarde": "2022-08-31",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 10,
@@ -7459,7 +8457,15 @@
       "data_fim_baseline": "2022-07-08",
       "data_inicio_planejada": "2022-05-26",
       "data_fim_planejada": "2022-07-19",
-      "data_fim_mais_tarde": "2022-07-19"
+      "data_fim_mais_tarde": "2022-07-19",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 6,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 11,
@@ -7475,7 +8481,15 @@
       "data_fim_baseline": "2022-07-18",
       "data_inicio_planejada": "2022-07-11",
       "data_fim_planejada": "2022-08-31",
-      "data_fim_mais_tarde": "2022-08-31"
+      "data_fim_mais_tarde": "2022-08-31",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 12,
@@ -7491,7 +8505,15 @@
       "data_fim_baseline": "2022-07-18",
       "data_inicio_planejada": "2022-06-22",
       "data_fim_planejada": "2022-07-19",
-      "data_fim_mais_tarde": "2022-07-19"
+      "data_fim_mais_tarde": "2022-07-19",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 13,
@@ -7507,7 +8529,15 @@
       "data_fim_baseline": "2022-08-14",
       "data_inicio_planejada": "2022-05-17",
       "data_fim_planejada": "2022-10-03",
-      "data_fim_mais_tarde": "2022-10-13"
+      "data_fim_mais_tarde": "2022-10-13",
+      "folga_total_dias": 10,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 12,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 14,
@@ -7523,7 +8553,15 @@
       "data_fim_baseline": "2022-08-19",
       "data_inicio_planejada": "2022-09-09",
       "data_fim_planejada": "2022-09-18",
-      "data_fim_mais_tarde": "2022-09-20"
+      "data_fim_mais_tarde": "2022-09-20",
+      "folga_total_dias": 2,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 5,
+      "qtd_sucessoras": 11,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 15,
@@ -7539,7 +8577,15 @@
       "data_fim_baseline": "2022-07-15",
       "data_inicio_planejada": "2022-05-17",
       "data_fim_planejada": "2022-07-15",
-      "data_fim_mais_tarde": "2022-07-15"
+      "data_fim_mais_tarde": "2022-07-15",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 16,
@@ -7555,7 +8601,15 @@
       "data_fim_baseline": "2022-08-02",
       "data_inicio_planejada": "2022-07-20",
       "data_fim_planejada": "2022-08-18",
-      "data_fim_mais_tarde": "2022-08-18"
+      "data_fim_mais_tarde": "2022-08-18",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 5,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 17,
@@ -7571,7 +8625,15 @@
       "data_fim_baseline": "2022-08-07",
       "data_inicio_planejada": "2022-06-20",
       "data_fim_planejada": "2022-09-27",
-      "data_fim_mais_tarde": "2022-09-27"
+      "data_fim_mais_tarde": "2022-09-27",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 6,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 18,
@@ -7587,7 +8649,15 @@
       "data_fim_baseline": "2022-08-17",
       "data_inicio_planejada": "2022-08-10",
       "data_fim_planejada": "2022-09-28",
-      "data_fim_mais_tarde": "2022-09-29"
+      "data_fim_mais_tarde": "2022-09-29",
+      "folga_total_dias": 1,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 8,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 19,
@@ -7603,7 +8673,15 @@
       "data_fim_baseline": "2022-08-30",
       "data_inicio_planejada": "2022-07-11",
       "data_fim_planejada": "2022-10-18",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 362,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 6,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 20,
@@ -7619,7 +8697,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2022-09-09",
       "data_fim_planejada": "2023-02-24",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 233,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 21,
@@ -7635,7 +8721,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-09",
       "data_fim_planejada": "2022-09-27",
-      "data_fim_mais_tarde": "2023-05-16"
+      "data_fim_mais_tarde": "2023-05-16",
+      "folga_total_dias": 231,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 22,
@@ -7651,7 +8745,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-21",
       "data_fim_planejada": "2022-09-27",
-      "data_fim_mais_tarde": "2022-09-28"
+      "data_fim_mais_tarde": "2022-09-28",
+      "folga_total_dias": 1,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 23,
@@ -7667,7 +8769,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-09",
       "data_fim_planejada": "2022-09-15",
-      "data_fim_mais_tarde": "2022-10-07"
+      "data_fim_mais_tarde": "2022-10-07",
+      "folga_total_dias": 22,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 24,
@@ -7683,7 +8793,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-11",
       "data_fim_planejada": "2022-09-17",
-      "data_fim_mais_tarde": "2022-09-17"
+      "data_fim_mais_tarde": "2022-09-17",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 25,
@@ -7699,7 +8817,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-09",
       "data_fim_planejada": "2022-09-15",
-      "data_fim_mais_tarde": "2022-11-22"
+      "data_fim_mais_tarde": "2022-11-22",
+      "folga_total_dias": 68,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 26,
@@ -7715,7 +8841,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-09",
       "data_fim_planejada": "2022-09-23",
-      "data_fim_mais_tarde": "2022-11-24"
+      "data_fim_mais_tarde": "2022-11-24",
+      "folga_total_dias": 62,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 27,
@@ -7731,7 +8865,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-09",
       "data_fim_planejada": "2022-09-23",
-      "data_fim_mais_tarde": "2022-11-30"
+      "data_fim_mais_tarde": "2022-11-30",
+      "folga_total_dias": 68,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 28,
@@ -7747,7 +8889,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-09",
       "data_fim_planejada": "2022-09-23",
-      "data_fim_mais_tarde": "2022-11-24"
+      "data_fim_mais_tarde": "2022-11-24",
+      "folga_total_dias": 62,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 29,
@@ -7763,7 +8913,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-10",
       "data_fim_planejada": "2022-09-24",
-      "data_fim_mais_tarde": "2022-10-24"
+      "data_fim_mais_tarde": "2022-10-24",
+      "folga_total_dias": 30,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 30,
@@ -7779,7 +8937,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-11",
       "data_fim_planejada": "2022-09-25",
-      "data_fim_mais_tarde": "2022-11-04"
+      "data_fim_mais_tarde": "2022-11-04",
+      "folga_total_dias": 40,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 31,
@@ -7795,7 +8961,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-09",
       "data_fim_planejada": "2022-09-23",
-      "data_fim_mais_tarde": "2023-05-16"
+      "data_fim_mais_tarde": "2023-05-16",
+      "folga_total_dias": 235,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 32,
@@ -7811,7 +8985,15 @@
       "data_fim_baseline": "2022-09-07",
       "data_inicio_planejada": "2022-09-09",
       "data_fim_planejada": "2022-09-23",
-      "data_fim_mais_tarde": "2023-05-16"
+      "data_fim_mais_tarde": "2023-05-16",
+      "folga_total_dias": 235,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 33,
@@ -7827,7 +9009,15 @@
       "data_fim_baseline": "2023-02-04",
       "data_inicio_planejada": "2022-09-16",
       "data_fim_planejada": "2023-02-12",
-      "data_fim_mais_tarde": "2023-10-05"
+      "data_fim_mais_tarde": "2023-10-05",
+      "folga_total_dias": 235,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 34,
@@ -7843,7 +9033,15 @@
       "data_fim_baseline": "2022-10-17",
       "data_inicio_planejada": "2022-09-28",
       "data_fim_planejada": "2022-10-27",
-      "data_fim_mais_tarde": "2022-10-28"
+      "data_fim_mais_tarde": "2022-10-28",
+      "folga_total_dias": 1,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 35,
@@ -7859,7 +9057,15 @@
       "data_fim_baseline": "2022-10-17",
       "data_inicio_planejada": "2022-09-16",
       "data_fim_planejada": "2022-11-04",
-      "data_fim_mais_tarde": "2022-11-26"
+      "data_fim_mais_tarde": "2022-11-26",
+      "folga_total_dias": 22,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 36,
@@ -7875,7 +9081,15 @@
       "data_fim_baseline": "2023-01-25",
       "data_inicio_planejada": "2022-09-18",
       "data_fim_planejada": "2023-02-04",
-      "data_fim_mais_tarde": "2023-02-04"
+      "data_fim_mais_tarde": "2023-02-04",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 37,
@@ -7891,7 +9105,15 @@
       "data_fim_baseline": "2023-01-25",
       "data_inicio_planejada": "2022-09-16",
       "data_fim_planejada": "2023-02-02",
-      "data_fim_mais_tarde": "2023-04-11"
+      "data_fim_mais_tarde": "2023-04-11",
+      "folga_total_dias": 68,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 38,
@@ -7907,7 +9129,15 @@
       "data_fim_baseline": "2023-02-04",
       "data_inicio_planejada": "2022-09-24",
       "data_fim_planejada": "2023-02-12",
-      "data_fim_mais_tarde": "2023-04-15"
+      "data_fim_mais_tarde": "2023-04-15",
+      "folga_total_dias": 62,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 39,
@@ -7923,7 +9153,15 @@
       "data_fim_baseline": "2023-01-25",
       "data_inicio_planejada": "2022-09-24",
       "data_fim_planejada": "2023-02-02",
-      "data_fim_mais_tarde": "2023-04-11"
+      "data_fim_mais_tarde": "2023-04-11",
+      "folga_total_dias": 68,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 40,
@@ -7939,7 +9177,15 @@
       "data_fim_baseline": "2023-02-04",
       "data_inicio_planejada": "2022-09-24",
       "data_fim_planejada": "2023-02-12",
-      "data_fim_mais_tarde": "2023-04-15"
+      "data_fim_mais_tarde": "2023-04-15",
+      "folga_total_dias": 62,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 41,
@@ -7955,7 +9201,15 @@
       "data_fim_baseline": "2023-01-25",
       "data_inicio_planejada": "2022-09-25",
       "data_fim_planejada": "2023-02-03",
-      "data_fim_mais_tarde": "2023-03-05"
+      "data_fim_mais_tarde": "2023-03-05",
+      "folga_total_dias": 30,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 42,
@@ -7971,7 +9225,15 @@
       "data_fim_baseline": "2023-01-25",
       "data_inicio_planejada": "2022-09-26",
       "data_fim_planejada": "2023-02-04",
-      "data_fim_mais_tarde": "2023-03-16"
+      "data_fim_mais_tarde": "2023-03-16",
+      "folga_total_dias": 40,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 43,
@@ -7987,7 +9249,15 @@
       "data_fim_baseline": "2023-02-04",
       "data_inicio_planejada": "2022-09-24",
       "data_fim_planejada": "2023-02-12",
-      "data_fim_mais_tarde": "2023-10-05"
+      "data_fim_mais_tarde": "2023-10-05",
+      "folga_total_dias": 235,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 44,
@@ -8003,7 +9273,15 @@
       "data_fim_baseline": "2023-02-04",
       "data_inicio_planejada": "2022-09-24",
       "data_fim_planejada": "2023-02-12",
-      "data_fim_mais_tarde": "2023-10-05"
+      "data_fim_mais_tarde": "2023-10-05",
+      "folga_total_dias": 235,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 45,
@@ -8019,7 +9297,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2022-10-28",
       "data_fim_planejada": "2023-02-24",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 233,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 46,
@@ -8035,7 +9321,15 @@
       "data_fim_baseline": "2022-10-31",
       "data_inicio_planejada": "2022-10-28",
       "data_fim_planejada": "2022-11-03",
-      "data_fim_mais_tarde": "2022-11-04"
+      "data_fim_mais_tarde": "2022-11-04",
+      "folga_total_dias": 1,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 47,
@@ -8051,7 +9345,15 @@
       "data_fim_baseline": "2022-10-31",
       "data_inicio_planejada": "2022-11-05",
       "data_fim_planejada": "2022-11-18",
-      "data_fim_mais_tarde": "2022-12-10"
+      "data_fim_mais_tarde": "2022-12-10",
+      "folga_total_dias": 22,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 48,
@@ -8067,7 +9369,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2023-01-16",
       "data_fim_planejada": "2023-02-14",
-      "data_fim_mais_tarde": "2023-02-14"
+      "data_fim_mais_tarde": "2023-02-14",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 49,
@@ -8083,7 +9393,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2023-02-03",
       "data_fim_planejada": "2023-02-22",
-      "data_fim_mais_tarde": "2023-05-01"
+      "data_fim_mais_tarde": "2023-05-01",
+      "folga_total_dias": 68,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 50,
@@ -8099,7 +9417,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2023-02-13",
       "data_fim_planejada": "2023-02-22",
-      "data_fim_mais_tarde": "2023-04-25"
+      "data_fim_mais_tarde": "2023-04-25",
+      "folga_total_dias": 62,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 51,
@@ -8115,7 +9441,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2023-02-03",
       "data_fim_planejada": "2023-02-22",
-      "data_fim_mais_tarde": "2023-05-01"
+      "data_fim_mais_tarde": "2023-05-01",
+      "folga_total_dias": 68,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 52,
@@ -8131,7 +9465,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2023-02-13",
       "data_fim_planejada": "2023-02-22",
-      "data_fim_mais_tarde": "2023-04-25"
+      "data_fim_mais_tarde": "2023-04-25",
+      "folga_total_dias": 62,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 53,
@@ -8147,7 +9489,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2023-01-25",
       "data_fim_planejada": "2023-02-23",
-      "data_fim_mais_tarde": "2023-03-25"
+      "data_fim_mais_tarde": "2023-03-25",
+      "folga_total_dias": 30,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 54,
@@ -8163,7 +9513,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2023-02-05",
       "data_fim_planejada": "2023-02-24",
-      "data_fim_mais_tarde": "2023-04-05"
+      "data_fim_mais_tarde": "2023-04-05",
+      "folga_total_dias": 40,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 55,
@@ -8179,7 +9537,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2023-02-13",
       "data_fim_planejada": "2023-02-22",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 235,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 56,
@@ -8195,7 +9561,15 @@
       "data_fim_baseline": "2023-02-14",
       "data_inicio_planejada": "2023-02-13",
       "data_fim_planejada": "2023-02-22",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 235,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 57,
@@ -8211,7 +9585,15 @@
       "data_fim_baseline": "2022-09-17",
       "data_inicio_planejada": "2022-09-17",
       "data_fim_planejada": "2022-09-17",
-      "data_fim_mais_tarde": "2022-09-18"
+      "data_fim_mais_tarde": "2022-09-18",
+      "folga_total_dias": 1,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 58,
@@ -8227,7 +9609,15 @@
       "data_fim_baseline": "2022-09-17",
       "data_inicio_planejada": "2022-09-17",
       "data_fim_planejada": "2022-09-17",
-      "data_fim_mais_tarde": "2022-09-18"
+      "data_fim_mais_tarde": "2022-09-18",
+      "folga_total_dias": 1,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 59,
@@ -8243,7 +9633,15 @@
       "data_fim_baseline": "2022-09-17",
       "data_inicio_planejada": "2022-09-17",
       "data_fim_planejada": "2022-09-17",
-      "data_fim_mais_tarde": "2022-09-18"
+      "data_fim_mais_tarde": "2022-09-18",
+      "folga_total_dias": 1,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 60,
@@ -8259,7 +9657,15 @@
       "data_fim_baseline": "2022-09-17",
       "data_inicio_planejada": "2022-09-17",
       "data_fim_planejada": "2022-09-17",
-      "data_fim_mais_tarde": "2022-09-18"
+      "data_fim_mais_tarde": "2022-09-18",
+      "folga_total_dias": 1,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 61,
@@ -8275,7 +9681,15 @@
       "data_fim_baseline": "2023-10-10",
       "data_inicio_planejada": "2022-09-19",
       "data_fim_planejada": "2023-10-10",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 5,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 62,
@@ -8291,7 +9705,15 @@
       "data_fim_baseline": "2023-05-15",
       "data_inicio_planejada": "2022-09-19",
       "data_fim_planejada": "2023-05-25",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 143,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 63,
@@ -8307,7 +9729,15 @@
       "data_fim_baseline": "2022-10-23",
       "data_inicio_planejada": "2022-09-19",
       "data_fim_planejada": "2022-10-23",
-      "data_fim_mais_tarde": "2022-10-23"
+      "data_fim_mais_tarde": "2022-10-23",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 64,
@@ -8323,7 +9753,15 @@
       "data_fim_baseline": "2022-12-17",
       "data_inicio_planejada": "2022-09-29",
       "data_fim_planejada": "2022-12-17",
-      "data_fim_mais_tarde": "2022-12-17"
+      "data_fim_mais_tarde": "2022-12-17",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 65,
@@ -8339,7 +9777,15 @@
       "data_fim_baseline": "2023-01-18",
       "data_inicio_planejada": "2022-10-01",
       "data_fim_planejada": "2023-01-18",
-      "data_fim_mais_tarde": "2023-01-21"
+      "data_fim_mais_tarde": "2023-01-21",
+      "folga_total_dias": 3,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 66,
@@ -8355,7 +9801,15 @@
       "data_fim_baseline": "2022-12-17",
       "data_inicio_planejada": "2022-11-03",
       "data_fim_planejada": "2023-04-21",
-      "data_fim_mais_tarde": "2023-04-21"
+      "data_fim_mais_tarde": "2023-04-21",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 67,
@@ -8371,7 +9825,15 @@
       "data_fim_baseline": "2023-04-21",
       "data_inicio_planejada": "2022-11-05",
       "data_fim_planejada": "2023-04-24",
-      "data_fim_mais_tarde": "2023-04-24"
+      "data_fim_mais_tarde": "2023-04-24",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 4,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 68,
@@ -8387,7 +9849,15 @@
       "data_fim_baseline": "2023-04-21",
       "data_inicio_planejada": "2022-12-01",
       "data_fim_planejada": "2023-04-29",
-      "data_fim_mais_tarde": "2023-04-29"
+      "data_fim_mais_tarde": "2023-04-29",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 69,
@@ -8403,7 +9873,15 @@
       "data_fim_baseline": "2023-04-21",
       "data_inicio_planejada": "2022-12-06",
       "data_fim_planejada": "2023-05-04",
-      "data_fim_mais_tarde": "2023-05-04"
+      "data_fim_mais_tarde": "2023-05-04",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 70,
@@ -8419,7 +9897,15 @@
       "data_fim_baseline": "2023-04-24",
       "data_inicio_planejada": "2022-12-11",
       "data_fim_planejada": "2023-05-09",
-      "data_fim_mais_tarde": "2023-05-09"
+      "data_fim_mais_tarde": "2023-05-09",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 71,
@@ -8435,7 +9921,15 @@
       "data_fim_baseline": "2023-04-25",
       "data_inicio_planejada": "2022-12-16",
       "data_fim_planejada": "2023-05-14",
-      "data_fim_mais_tarde": "2023-05-14"
+      "data_fim_mais_tarde": "2023-05-14",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 72,
@@ -8451,7 +9945,15 @@
       "data_fim_baseline": "2023-04-28",
       "data_inicio_planejada": "2022-12-26",
       "data_fim_planejada": "2023-05-24",
-      "data_fim_mais_tarde": "2023-05-24"
+      "data_fim_mais_tarde": "2023-05-24",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 73,
@@ -8467,7 +9969,15 @@
       "data_fim_baseline": "2023-05-15",
       "data_inicio_planejada": "2023-01-16",
       "data_fim_planejada": "2023-05-25",
-      "data_fim_mais_tarde": "2023-06-24"
+      "data_fim_mais_tarde": "2023-06-24",
+      "folga_total_dias": 30,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 74,
@@ -8483,7 +9993,15 @@
       "data_fim_baseline": "2023-05-03",
       "data_inicio_planejada": "2023-02-15",
       "data_fim_planejada": "2023-05-25",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 143,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 4,
+      "qtd_sucessoras": 0,
+      "eh_open_end": true,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 75,
@@ -8499,7 +10017,15 @@
       "data_fim_baseline": "2023-05-25",
       "data_inicio_planejada": "2023-01-16",
       "data_fim_planejada": "2023-07-24",
-      "data_fim_mais_tarde": "2023-08-03"
+      "data_fim_mais_tarde": "2023-08-03",
+      "folga_total_dias": 10,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 76,
@@ -8515,7 +10041,15 @@
       "data_fim_baseline": "2023-03-16",
       "data_inicio_planejada": "2023-01-16",
       "data_fim_planejada": "2023-03-16",
-      "data_fim_mais_tarde": "2023-03-16"
+      "data_fim_mais_tarde": "2023-03-16",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 77,
@@ -8531,7 +10065,15 @@
       "data_fim_baseline": "2023-05-13",
       "data_inicio_planejada": "2023-03-02",
       "data_fim_planejada": "2023-06-29",
-      "data_fim_mais_tarde": "2023-06-29"
+      "data_fim_mais_tarde": "2023-06-29",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 78,
@@ -8547,7 +10089,15 @@
       "data_fim_baseline": "2023-05-16",
       "data_inicio_planejada": "2023-03-17",
       "data_fim_planejada": "2023-07-14",
-      "data_fim_mais_tarde": "2023-07-14"
+      "data_fim_mais_tarde": "2023-07-14",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 79,
@@ -8563,7 +10113,15 @@
       "data_fim_baseline": "2023-05-16",
       "data_inicio_planejada": "2023-03-27",
       "data_fim_planejada": "2023-07-24",
-      "data_fim_mais_tarde": "2023-07-24"
+      "data_fim_mais_tarde": "2023-07-24",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 80,
@@ -8579,7 +10137,15 @@
       "data_fim_baseline": "2023-05-23",
       "data_inicio_planejada": "2023-03-17",
       "data_fim_planejada": "2023-07-14",
-      "data_fim_mais_tarde": "2023-07-24"
+      "data_fim_mais_tarde": "2023-07-24",
+      "folga_total_dias": 10,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 81,
@@ -8595,7 +10161,15 @@
       "data_fim_baseline": "2023-05-25",
       "data_inicio_planejada": "2023-03-27",
       "data_fim_planejada": "2023-07-24",
-      "data_fim_mais_tarde": "2023-08-03"
+      "data_fim_mais_tarde": "2023-08-03",
+      "folga_total_dias": 10,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "ABSORVIVEL",
+      "qtd_predecessoras": 3,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 82,
@@ -8611,7 +10185,15 @@
       "data_fim_baseline": "2023-10-10",
       "data_inicio_planejada": "2023-04-26",
       "data_fim_planejada": "2023-10-10",
-      "data_fim_mais_tarde": "2023-10-10"
+      "data_fim_mais_tarde": "2023-10-10",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 83,
@@ -8627,7 +10209,15 @@
       "data_fim_baseline": "2023-06-30",
       "data_inicio_planejada": "2023-04-26",
       "data_fim_planejada": "2023-08-28",
-      "data_fim_mais_tarde": "2023-08-28"
+      "data_fim_mais_tarde": "2023-08-28",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 4,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 84,
@@ -8643,7 +10233,15 @@
       "data_fim_baseline": "2023-08-19",
       "data_inicio_planejada": "2023-05-02",
       "data_fim_planejada": "2023-09-13",
-      "data_fim_mais_tarde": "2023-09-13"
+      "data_fim_mais_tarde": "2023-09-13",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 4,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 85,
@@ -8659,7 +10257,15 @@
       "data_fim_baseline": "2023-08-24",
       "data_inicio_planejada": "2023-05-09",
       "data_fim_planejada": "2023-09-20",
-      "data_fim_mais_tarde": "2023-09-20"
+      "data_fim_mais_tarde": "2023-09-20",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 86,
@@ -8675,7 +10281,15 @@
       "data_fim_baseline": "2023-08-26",
       "data_inicio_planejada": "2023-05-11",
       "data_fim_planejada": "2023-09-22",
-      "data_fim_mais_tarde": "2023-09-22"
+      "data_fim_mais_tarde": "2023-09-22",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 2,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 87,
@@ -8691,7 +10305,15 @@
       "data_fim_baseline": "2023-08-29",
       "data_inicio_planejada": "2023-05-11",
       "data_fim_planejada": "2023-09-22",
-      "data_fim_mais_tarde": "2023-09-27"
+      "data_fim_mais_tarde": "2023-09-27",
+      "folga_total_dias": 5,
+      "eh_critico_cpm": false,
+      "classificacao_cpm": "QUASE_CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 88,
@@ -8707,7 +10329,15 @@
       "data_fim_baseline": "2023-09-24",
       "data_inicio_planejada": "2023-05-23",
       "data_fim_planejada": "2023-09-24",
-      "data_fim_mais_tarde": "2023-09-24"
+      "data_fim_mais_tarde": "2023-09-24",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 89,
@@ -8723,7 +10353,15 @@
       "data_fim_baseline": "2023-10-10",
       "data_inicio_planejada": "2023-08-24",
       "data_fim_planejada": "2023-10-10",
-      "data_fim_mais_tarde": "2023-10-10"
+      "data_fim_mais_tarde": "2023-10-10",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 90,
@@ -8739,7 +10377,15 @@
       "data_fim_baseline": "2023-10-15",
       "data_inicio_planejada": "2023-09-21",
       "data_fim_planejada": "2023-10-15",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 0,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 91,
@@ -8755,7 +10401,15 @@
       "data_fim_baseline": "2023-10-15",
       "data_inicio_planejada": "2023-09-21",
       "data_fim_planejada": "2023-10-15",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 2,
+      "qtd_sucessoras": 1,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     },
     {
       "uid_ms_project": 92,
@@ -8771,7 +10425,15 @@
       "data_fim_baseline": "2023-10-15",
       "data_inicio_planejada": "2023-10-15",
       "data_fim_planejada": "2023-10-15",
-      "data_fim_mais_tarde": "2023-10-15"
+      "data_fim_mais_tarde": "2023-10-15",
+      "folga_total_dias": 0,
+      "eh_critico_cpm": true,
+      "classificacao_cpm": "CRITICO",
+      "qtd_predecessoras": 1,
+      "qtd_sucessoras": 0,
+      "eh_open_end": false,
+      "tem_hard_constraint": false,
+      "constraint_type_id": 0
     }
   ]
 }

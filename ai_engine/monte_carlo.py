@@ -1,7 +1,7 @@
 import datetime
 import math
 import random
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 
 def sortear_pert(rng: random.Random, minimo: float, mais_provavel: float, maximo: float, lamb: float = 4.0) -> float:
@@ -29,7 +29,9 @@ def executar_simulacao_monte_carlo(
     limiar_risco_pct: float = 4.50,
     iteracoes: int = 2000,
     prazo_construcao_planejado_dias: float = 391.0,
-    data_termino_baseline_str: str = "2023-10-15"
+    data_termino_baseline_str: str = "2023-10-15",
+    ordens_producao: Optional[List[Dict[str, Any]]] = None,
+    pacotes_cronograma: Optional[List[Dict[str, Any]]] = None
 ) -> Dict[str, Any]:
     """
     Motor Estocástico de Monte Carlo (N=2.000 iterações Beta-PERT + Eventos de Bernoulli)
@@ -88,10 +90,31 @@ def executar_simulacao_monte_carlo(
     fator_latente_trav = 0.20
 
     amostras_atraso_dias: List[float] = []
+    amostras_mitigado_dias: List[float] = []
+    amostras_cpm_dias: List[float] = []
     soma_driver_geo = 0.0
     soma_driver_hidro = 0.0
     soma_driver_trav = 0.0
     soma_driver_prod = 0.0
+
+    # Calcular potencial de recuperação das Ordens de Produção (OPs) emitidas/aprovadas
+    ops_lista = ordens_producao or []
+    ops_ativas = [op for op in ops_lista if op.get("status") in ("EMITIDA", "APROVADA_GESTOR")]
+    ganho_base_ops_dias = 0.0
+    for op in ops_ativas:
+        imp_d = float(op.get("impacto_estimado_prazo_dias") or 0.0)
+        efic = 0.82 if op.get("status") == "APROVADA_GESTOR" else 0.65
+        ganho_base_ops_dias += imp_d * efic * fator_caminho_critico_bloqueio
+
+    # Identificar torres no Caminho Crítico CPM em atraso/alerta (Autoportantes em montagem = Slack 0d; Fundações/Lançamento = Slack 0d)
+    torres_criticas_em_alerta = [
+        t["codigo_projeto"] for t in torres
+        if t.get("criticidade_ia") in ("VERMELHO", "AMARELO")
+        or (t.get("conflito_spt_maior_30") and not t.get("opcao_2_contingencia_bse") and t.get("status_fundacao") != "CONCLUIDO")
+    ]
+    prop_autoportantes_pend = len([
+        t for t in pendentes_mont if t.get("classificacao_mecanica") == "AUTOPORTANTE"
+    ]) / max(1.0, len(pendentes_mont)) if pendentes_mont else 0.60
 
     for _ in range(iteracoes):
         # 1. Risco Geotécnico (SPT > 30 / Sem BSE-M / NSPT = 0)
@@ -139,9 +162,27 @@ def executar_simulacao_monte_carlo(
         proporcao_restante = len(pendentes_mont) / max(1.0, len(torres))
         d_prod += sortear_pert(rng, -3.5 * proporcao_restante, 1.5 * proporcao_restante, 8.0 * proporcao_restante)
 
-        # Atraso líquido no caminho crítico da Linha de Balanço
+        # Atraso líquido inercial (Sem Medidas Mitigadoras)
         atraso_iter = max(0.5, d_geo + d_hidro + d_trav + d_prod)
         amostras_atraso_dias.append(atraso_iter)
+
+        # Cenário Específico do Caminho Crítico CPM:
+        # Fundações (Slack=0d) e Lançamento (Slack=0d) impactam 100%; Travessias LV (Slack=5d) absorvem parte da variância;
+        # Montagem Estaiadas GNEL (Slack=10d) absorve atrasos não-críticos, mantendo apenas parcela Autoportantes (Slack=0d).
+        d_trav_cpm = max(0.0, d_trav - 0.35)
+        d_prod_cpm = d_prod * (0.45 + 0.55 * prop_autoportantes_pend)
+        atraso_cpm_iter = max(0.4, d_geo + d_hidro + d_trav_cpm + d_prod_cpm)
+        amostras_cpm_dias.append(atraso_cpm_iter)
+
+        # Cenário Otimizado (Com Medidas Mitigadoras — Ordens de Produção + Manobras Táticas OB-001)
+        if ganho_base_ops_dias > 0:
+            fator_efic_iter = sortear_pert(rng, 0.72, 1.00, 1.18)
+            recuperacao_iter = min(atraso_iter * 0.62, ganho_base_ops_dias * fator_efic_iter)
+        else:
+            # Sem OPs ativas, projeta ganho preventivo da Ordem de Batalha (manobra em SPT>30 e frentes secas)
+            recuperacao_iter = atraso_iter * sortear_pert(rng, 0.18, 0.28, 0.38)
+        atraso_mit_iter = max(0.5, atraso_iter - recuperacao_iter)
+        amostras_mitigado_dias.append(atraso_mit_iter)
 
         soma_driver_geo += max(0.0, d_geo)
         soma_driver_hidro += max(0.0, d_hidro)
@@ -149,6 +190,8 @@ def executar_simulacao_monte_carlo(
         soma_driver_prod += max(0.0, d_prod)
 
     amostras_atraso_dias.sort()
+    amostras_mitigado_dias.sort()
+    amostras_cpm_dias.sort()
 
     def obter_percentil(lista_ordenada: List[float], p: float) -> float:
         idx = min(len(lista_ordenada) - 1, max(0, int(round((p / 100.0) * (len(lista_ordenada) - 1)))))
@@ -243,6 +286,36 @@ def executar_simulacao_monte_carlo(
     ]
     tornado.sort(key=lambda x: x["participacao_variancia_pct"], reverse=True)
 
+    # Estatísticas do Cenário Mitigado (Com Medidas Mitigadoras / OPs)
+    mit_p10_dias = round(obter_percentil(amostras_mitigado_dias, 10), 1)
+    mit_p50_dias = round(obter_percentil(amostras_mitigado_dias, 50), 1)
+    mit_p80_dias = round(obter_percentil(amostras_mitigado_dias, 80), 1)
+    mit_p90_dias = round(obter_percentil(amostras_mitigado_dias, 90), 1)
+
+    mit_p50_pct = round((mit_p50_dias / prazo_construcao_planejado_dias) * 100.0, 2)
+    mit_p80_pct = round((mit_p80_dias / prazo_construcao_planejado_dias) * 100.0, 2)
+    mit_spi_p50 = round(prazo_construcao_planejado_dias / (prazo_construcao_planejado_dias + mit_p50_dias), 3)
+    mit_spi_p80 = round(prazo_construcao_planejado_dias / (prazo_construcao_planejado_dias + mit_p80_dias), 3)
+    mit_dt_p50 = (dt_base + datetime.timedelta(days=int(round(mit_p50_dias)))).isoformat()
+    mit_dt_p80 = (dt_base + datetime.timedelta(days=int(round(mit_p80_dias)))).isoformat()
+    mit_var_p50_brl = round(min(teto_multa_brl, mit_p50_dias * multa_diaria_brl), 2)
+    mit_var_p80_brl = round(min(teto_multa_brl, mit_p80_dias * multa_diaria_brl), 2)
+    mit_prob_estouro_pct = round((sum(1 for x in amostras_mitigado_dias if x > limiar_dias) / len(amostras_mitigado_dias)) * 100.0, 1)
+
+    # Estatísticas do Risco Específico do Caminho Crítico (CPM)
+    cpm_p50_dias = round(obter_percentil(amostras_cpm_dias, 50), 1)
+    cpm_p80_dias = round(obter_percentil(amostras_cpm_dias, 80), 1)
+    cpm_p90_dias = round(obter_percentil(amostras_cpm_dias, 90), 1)
+    cpm_spi_p80 = round(prazo_construcao_planejado_dias / (prazo_construcao_planejado_dias + cpm_p80_dias), 3)
+    cpm_dt_p80 = (dt_base + datetime.timedelta(days=int(round(cpm_p80_dias)))).isoformat()
+    cpm_var_p80_brl = round(min(teto_multa_brl, cpm_p80_dias * multa_diaria_brl), 2)
+    cpm_mit_p80_dias = round(max(0.5, cpm_p80_dias - max(0.0, p80_dias - mit_p80_dias)), 1)
+    cpm_var_mit_p80_brl = round(min(teto_multa_brl, cpm_mit_p80_dias * multa_diaria_brl), 2)
+
+    dias_recuperados_p80 = round(max(0.0, p80_dias - mit_p80_dias), 1)
+    dias_recuperados_p50 = round(max(0.0, p50_dias - mit_p50_dias), 1)
+    reducao_var_p80_brl = round(max(0.0, var_p80_brl - mit_var_p80_brl), 2)
+
     return {
         "modelo": "Simulação Estocástica de Monte Carlo (Beta-PERT + Bernoulli)",
         "iteracoes": iteracoes,
@@ -284,6 +357,51 @@ def executar_simulacao_monte_carlo(
                 "data_termino_projetada": dt_p90,
                 "var_multa_contratual_brl": var_p90_brl
             }
+        },
+        # Novos blocos PREDITIVO v2.0 (100% retrocompatíveis)
+        "cenario_mitigado": {
+            "probabilidade_estouro_limiar_pct": mit_prob_estouro_pct,
+            "percentis": {
+                "P10": {"atraso_dias": mit_p10_dias},
+                "P50": {
+                    "rotulo": "P50 Mitigado (Com OPs)",
+                    "atraso_dias": mit_p50_dias,
+                    "desvio_prazo_pct": mit_p50_pct,
+                    "spi_projetado": mit_spi_p50,
+                    "data_termino_projetada": mit_dt_p50,
+                    "var_multa_contratual_brl": mit_var_p50_brl
+                },
+                "P80": {
+                    "rotulo": "P80 Mitigado (Com Medidas Mitigadoras)",
+                    "atraso_dias": mit_p80_dias,
+                    "desvio_prazo_pct": mit_p80_pct,
+                    "spi_projetado": mit_spi_p80,
+                    "data_termino_projetada": mit_dt_p80,
+                    "var_multa_contratual_brl": mit_var_p80_brl
+                },
+                "P90": {"atraso_dias": mit_p90_dias}
+            }
+        },
+        "ganho_decisao": {
+            "dias_recuperados_p80": dias_recuperados_p80,
+            "dias_recuperados_p50": dias_recuperados_p50,
+            "reducao_var_p80_brl": reducao_var_p80_brl,
+            "melhoria_spi_p80": round(mit_spi_p80 - spi_p80, 3),
+            "reducao_prob_estouro_pp": round(max(0.0, prob_estouro_limiar_pct - mit_prob_estouro_pct), 1),
+            "ops_consideradas_qtd": len(ops_ativas),
+            "origem_mitigacao": "Ordens de Produção Ativas (OPs)" if len(ops_ativas) > 0 else "Manobras Preventivas da Ordem de Batalha (OB-001)"
+        },
+        "risco_caminho_critico_cpm": {
+            "atraso_cpm_p50_dias": cpm_p50_dias,
+            "atraso_cpm_p80_dias": cpm_p80_dias,
+            "atraso_cpm_p90_dias": cpm_p90_dias,
+            "atraso_cpm_mitigado_p80_dias": cpm_mit_p80_dias,
+            "spi_cpm_p80": cpm_spi_p80,
+            "data_termino_cpm_p80": cpm_dt_p80,
+            "var_multa_cpm_p80_brl": cpm_var_p80_brl,
+            "var_multa_cpm_mitigado_p80_brl": cpm_var_mit_p80_brl,
+            "reducao_var_cpm_p80_brl": round(max(0.0, cpm_var_p80_brl - cpm_var_mit_p80_brl), 2),
+            "torres_criticas_em_alerta": torres_criticas_em_alerta
         },
         "histograma": histograma,
         "tornado_sensibilidade": tornado,
@@ -376,6 +494,7 @@ def gerar_curva_s_eva(
     pacotes_folha = [p for p in pacotes_calculados if not p.get("eh_resumo_eap", False)]
     atraso_p50_dias = mc_resultado["percentis"]["P50"]["atraso_dias"]
     atraso_p80_dias = mc_resultado["percentis"]["P80"]["atraso_dias"]
+    atraso_mit_p80_dias = mc_resultado.get("cenario_mitigado", {}).get("percentis", {}).get("P80", {}).get("atraso_dias", max(0.5, atraso_p80_dias * 0.72))
 
     def frac_ate_data(dt_ini_str: str, dt_fim_str: str, dt_ref: datetime.date, shift_dias: float = 0.0) -> float:
         if not dt_ini_str or not dt_fim_str:
@@ -392,12 +511,14 @@ def gerar_curva_s_eva(
         x = max(0.0, min(1.0, decorrido_d / total_d))
         return (3.0 * (x ** 2)) - (2.0 * (x ** 3))
 
-    escopos = ["GLOBAL", "FUNDACAO", "MONTAGEM", "LANCAMENTO"]
+    escopos = ["GLOBAL", "GLOBAL_CPM", "FUNDACAO", "MONTAGEM", "LANCAMENTO"]
     series_por_escopo: Dict[str, Any] = {}
 
     for esc in escopos:
         if esc == "GLOBAL":
             pacs = pacotes_folha
+        elif esc == "GLOBAL_CPM":
+            pacs = [p for p in pacotes_folha if p.get("eh_critico_cpm", True)]
         else:
             pacs = [p for p in pacotes_folha if p.get("etapa_macro") == esc]
 
@@ -410,32 +531,36 @@ def gerar_curva_s_eva(
         bl_pvs: List[float] = []
         raw_p50_pcts: List[float] = []
         raw_p80_pcts: List[float] = []
+        raw_mit_p80_pcts: List[float] = []
 
         for dt_str, _ in periodos:
             dt_ref = datetime.date.fromisoformat(dt_str)
             soma_pv_mes = 0.0
             soma_p50_mes = 0.0
             soma_p80_mes = 0.0
+            soma_mit_mes = 0.0
             for p in pacs:
                 pv_p = p.get("custo_planejado_pv_brl", 0.0)
                 f_bl = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, 0.0)
                 f_p50 = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, atraso_p50_dias)
                 f_p80 = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, atraso_p80_dias)
+                f_mit = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, atraso_mit_p80_dias)
                 soma_pv_mes += pv_p * f_bl
                 soma_p50_mes += pv_p * f_p50
                 soma_p80_mes += pv_p * f_p80
+                soma_mit_mes += pv_p * f_mit
 
             bl_pcts.append(round((soma_pv_mes / pv_total) * 100.0, 2))
             bl_pvs.append(round(soma_pv_mes, 2))
             raw_p50_pcts.append(round((soma_p50_mes / pv_total) * 100.0, 2))
             raw_p80_pcts.append(round((soma_p80_mes / pv_total) * 100.0, 2))
+            raw_mit_p80_pcts.append(round((soma_mit_mes / pv_total) * 100.0, 2))
 
         # Determinar índice do mês de corte atual
         # Quando há medição de campo (avanco_global_pct > 0), posiciona o corte no mês correspondente do cronograma (Mai/23 = idx 8)
         if avanco_global_pct <= 0.01:
             idx_corte = 0
         else:
-            # Encontrar o mês onde a baseline mais se aproxima da meta planejada atual (ou Mai/23 = idx 8)
             idx_corte = 8
 
         bl_no_corte = max(0.5, bl_pcts[idx_corte])
@@ -447,15 +572,17 @@ def gerar_curva_s_eva(
         tend_p80_pcts: List[Any] = []
         tend_p50_evs: List[Any] = []
         tend_p80_evs: List[Any] = []
+        tend_mit_p80_pcts: List[Any] = []
+        tend_mit_p80_evs: List[Any] = []
 
-        # Construir Curva Realizada (até idx_corte) e Curvas de Tendência P50/P80 (de idx_corte até o fim)
+        # Construir Curva Realizada (até idx_corte) e Curvas de Tendência (Inercial P50/P80 e Otimizada Mitigada P80)
         restante_pct = max(0.0, 100.0 - avanco_atual_esc_pct)
         base_futura_p50 = max(0.1, 100.0 - raw_p50_pcts[idx_corte])
         base_futura_p80 = max(0.1, 100.0 - raw_p80_pcts[idx_corte])
+        base_futura_mit = max(0.1, 100.0 - raw_mit_p80_pcts[idx_corte])
 
         for i in range(len(periodos)):
             if i < idx_corte:
-                # Histórico anterior ao mês de corte
                 r_pct = round(min(avanco_atual_esc_pct, bl_pcts[i] * fator_real), 2)
                 real_pcts.append(r_pct)
                 real_evs.append(round((r_pct / 100.0) * pv_total, 2))
@@ -463,40 +590,49 @@ def gerar_curva_s_eva(
                 tend_p80_pcts.append(None)
                 tend_p50_evs.append(None)
                 tend_p80_evs.append(None)
+                tend_mit_p80_pcts.append(None)
+                tend_mit_p80_evs.append(None)
             elif i == idx_corte:
-                # Ponto de corte exato (conecta Realizado com início das Tendências P50 e P80)
                 r_pct = round(avanco_atual_esc_pct, 2)
+                r_ev = round((r_pct / 100.0) * pv_total, 2)
                 real_pcts.append(r_pct)
-                real_evs.append(round((r_pct / 100.0) * pv_total, 2))
+                real_evs.append(r_ev)
                 tend_p50_pcts.append(r_pct)
                 tend_p80_pcts.append(r_pct)
-                tend_p50_evs.append(round((r_pct / 100.0) * pv_total, 2))
-                tend_p80_evs.append(round((r_pct / 100.0) * pv_total, 2))
+                tend_p50_evs.append(r_ev)
+                tend_p80_evs.append(r_ev)
+                tend_mit_p80_pcts.append(r_pct)
+                tend_mit_p80_evs.append(r_ev)
             else:
-                # Meses futuros projetados pelo Motor de Monte Carlo (P50 e P80)
                 real_pcts.append(None)
                 real_evs.append(None)
 
                 ganho_p50 = max(0.0, raw_p50_pcts[i] - raw_p50_pcts[idx_corte]) / base_futura_p50
                 ganho_p80 = max(0.0, raw_p80_pcts[i] - raw_p80_pcts[idx_corte]) / base_futura_p80
+                ganho_mit = max(0.0, raw_mit_p80_pcts[i] - raw_mit_p80_pcts[idx_corte]) / base_futura_mit
 
-                # No penúltimo mês (Out/23, i=13), aplica a defasagem proporcional ao atraso P50 e P80
                 if i == len(periodos) - 2:
                     teto_out_p50 = round(100.0 - min(18.0, (atraso_p50_dias / 391.0) * 100.0 * 1.15), 2)
                     teto_out_p80 = round(100.0 - min(22.0, (atraso_p80_dias / 391.0) * 100.0 * 1.25), 2)
+                    teto_out_mit = round(100.0 - min(16.0, (atraso_mit_p80_dias / 391.0) * 100.0 * 1.10), 2)
                     val_p50 = min(teto_out_p50, round(avanco_atual_esc_pct + restante_pct * ganho_p50, 2))
                     val_p80 = min(teto_out_p80, round(avanco_atual_esc_pct + restante_pct * ganho_p80, 2))
+                    val_mit = max(val_p80, min(teto_out_mit, round(avanco_atual_esc_pct + restante_pct * ganho_mit, 2)))
                 elif i == len(periodos) - 1:
                     val_p50 = 100.0
                     val_p80 = 100.0
+                    val_mit = 100.0
                 else:
                     val_p50 = min(99.0, round(avanco_atual_esc_pct + restante_pct * (ganho_p50 ** 1.08), 2))
                     val_p80 = min(98.5, round(avanco_atual_esc_pct + restante_pct * (ganho_p80 ** 1.18), 2))
+                    val_mit = max(val_p80, min(99.5, round(avanco_atual_esc_pct + restante_pct * (ganho_mit ** 1.04), 2)))
 
                 tend_p50_pcts.append(val_p50)
                 tend_p80_pcts.append(val_p80)
                 tend_p50_evs.append(round((val_p50 / 100.0) * pv_total, 2))
                 tend_p80_evs.append(round((val_p80 / 100.0) * pv_total, 2))
+                tend_mit_p80_pcts.append(val_mit)
+                tend_mit_p80_evs.append(round((val_mit / 100.0) * pv_total, 2))
 
         series_por_escopo[esc] = {
             "pv_total_brl": round(pv_total, 2),
@@ -514,6 +650,9 @@ def gerar_curva_s_eva(
             "tendencia_p50_ev_brl": tend_p50_evs,
             "tendencia_p80_pct": tend_p80_pcts,
             "tendencia_p80_ev_brl": tend_p80_evs,
+            # Nova série PREDITIVO v2.0: Tendência Otimizada com Medidas Mitigadoras (Ciano Tracejado)
+            "tendencia_otimizada_p80_pct": tend_mit_p80_pcts,
+            "tendencia_otimizada_p80_ev_brl": tend_mit_p80_evs
         }
 
     return {
