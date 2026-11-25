@@ -646,7 +646,12 @@
             </div>
 
             <div class="glass rounded-xl p-4 border border-emerald-500/40 space-y-1">
-              <span class="text-emerald-300 font-bold uppercase text-[10px] block">Saldo Financeiro Líquido</span>
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-emerald-300 font-bold uppercase text-[10px] block">Saldo Financeiro Líquido</span>
+                <button type="button" onclick="abrirModalExplicacao('SALDO_LIQUIDO_WHATIF')" title="Composição do Saldo Financeiro Líquido" class="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold transition">
+                  ⓘ Nota
+                </button>
+              </div>
               <strong id="wi-kpi-saldo" class="text-lg font-black text-emerald-400 block">R$ 0,00</strong>
               <span id="wi-kpi-saldo-sub" class="text-[10px] text-slate-400 block">VaR Evitado − Custo Marginal</span>
             </div>
@@ -1907,6 +1912,55 @@
             <div class="p-3 rounded-lg bg-cyan-950/40 border border-cyan-500/40 font-mono text-cyan-200">
               Ganho de Decisão P80: +${gd.dias_recuperados_p80} dias recuperados | Redução de VaR: ${formatBRL(gd.reducao_var_p80_brl)} | Melhoria SPI: +${gd.melhoria_spi_p80}
             </div>
+          </div>`;
+      } else if (tipo === 'SALDO_LIQUIDO_WHATIF') {
+        const wi = window.whatIfState && window.whatIfState.ultimoResultado;
+        const varInercialAtual = mc && mc.percentis && mc.percentis.P80 ? mc.percentis.P80.var_multa_contratual_brl : 0;
+        tituloEl.textContent = 'Memória de Cálculo — Saldo Financeiro Líquido (ROI Tático)';
+        subEl.textContent = 'ⓘ Composição do Saldo Financeiro Líquido • Simulador What if... (Sandbox Isolado)';
+        bodyEl.innerHTML = `
+          <div class="space-y-4 text-xs text-slate-300 leading-relaxed">
+            <p>
+              Este indicador mede o impacto econômico líquido do cenário simulado em relação à <b>Tendência Inercial (P80)</b> atual do empreendimento, permitindo avaliar a viabilidade financeira de uma intervenção antes de sua execução em campo:
+            </p>
+            <div class="p-3.5 rounded-xl bg-slate-950 border border-emerald-500/40 text-center font-mono text-sm text-emerald-300 font-bold">
+              Saldo Financeiro Líquido = (VaR<sub>Inercial P80</sub> − VaR<sub>Simulado P80</sub>) − Custo Marginal
+            </div>
+            <div class="space-y-2.5">
+              <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+                <b class="text-cyan-300">• Variação de Exposição ao Risco (ΔVaR<sub>P80</sub>):</b> Diferença entre o Value at Risk contratual do cenário inercial e o do cenário simulado (considerando multas por atraso na energização/RAP e custos indiretos de permanência em obra).
+              </div>
+              <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+                <b class="text-purple-300">• Custo Marginal da Intervenção:</b> Investimento adicional informado pelo gestor para mobilizar equipes extras, equipamentos especiais ou acordos de liberação.
+              </div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-950/90 border border-slate-700 space-y-2">
+              <div class="font-bold text-white uppercase text-[11px]">Critério de Decisão</div>
+              <div class="flex items-start gap-2">
+                <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold shrink-0">Saldo Positivo (&gt; R$ 0)</span>
+                <span>A redução de risco financeiro supera o custo da intervenção (<b>decisão economicamente viável</b>).</span>
+              </div>
+              <div class="flex items-start gap-2">
+                <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold shrink-0">Saldo Negativo (&lt; R$ 0)</span>
+                <span>Representa aumento líquido de exposição financeira por evento de risco (ex.: embargos/clima) ou investimento que não destrava o gargalo do Caminho Crítico.</span>
+              </div>
+            </div>
+            ${wi ? `
+              <div class="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/40 font-mono text-[11px] space-y-1">
+                <div class="font-sans font-bold text-emerald-300 uppercase text-[10px] mb-1">Cálculo Aplicado ao Cenário Simulado Atual</div>
+                <div>• VaR Inercial P80: <b>${formatBRL(varInercialAtual)}</b></div>
+                <div>• VaR Simulado P80: <b>${formatBRL(wi.var_p80_simulado_brl)}</b></div>
+                <div>• ΔVaR<sub>P80</sub> (VaR Evitado): <b>${formatBRL(wi.var_evitado_brl)}</b></div>
+                <div>• Custo Marginal Informado: <b>${formatBRL(wi.custo_marginal_brl)}</b></div>
+                <div class="pt-1 border-t border-emerald-500/30 text-sm">
+                  • Saldo Financeiro Líquido: <b class="${wi.saldo_financeiro_liquido_brl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${formatBRL(wi.saldo_financeiro_liquido_brl)}</b>
+                </div>
+              </div>
+            ` : `
+              <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-slate-400 italic">
+                Execute uma simulação em <b>"🎲 Rodar Simulação What-If"</b> para visualizar aqui a memória numérica passo a passo do cenário simulado.
+              </div>
+            `}
           </div>`;
       } else if (tipo === 'SEMAFORO') {
         tituloEl.textContent = 'Critérios do Semáforo de Riscos IA & Fontes Técnicas';
