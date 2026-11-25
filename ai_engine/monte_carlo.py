@@ -1,7 +1,7 @@
 import datetime
 import math
 import random
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 
 def sortear_pert(rng: random.Random, minimo: float, mais_provavel: float, maximo: float, lamb: float = 4.0) -> float:
@@ -29,7 +29,9 @@ def executar_simulacao_monte_carlo(
     limiar_risco_pct: float = 4.50,
     iteracoes: int = 2000,
     prazo_construcao_planejado_dias: float = 391.0,
-    data_termino_baseline_str: str = "2023-10-15"
+    data_termino_baseline_str: str = "2023-10-15",
+    ordens_producao: Optional[List[Dict[str, Any]]] = None,
+    pacotes_cronograma: Optional[List[Dict[str, Any]]] = None
 ) -> Dict[str, Any]:
     """
     Motor Estocástico de Monte Carlo (N=2.000 iterações Beta-PERT + Eventos de Bernoulli)
@@ -88,10 +90,31 @@ def executar_simulacao_monte_carlo(
     fator_latente_trav = 0.20
 
     amostras_atraso_dias: List[float] = []
+    amostras_mitigado_dias: List[float] = []
+    amostras_cpm_dias: List[float] = []
     soma_driver_geo = 0.0
     soma_driver_hidro = 0.0
     soma_driver_trav = 0.0
     soma_driver_prod = 0.0
+
+    # Calcular potencial de recuperação das Ordens de Produção (OPs) emitidas/aprovadas
+    ops_lista = ordens_producao or []
+    ops_ativas = [op for op in ops_lista if op.get("status") in ("EMITIDA", "APROVADA_GESTOR")]
+    ganho_base_ops_dias = 0.0
+    for op in ops_ativas:
+        imp_d = float(op.get("impacto_estimado_prazo_dias") or 0.0)
+        efic = 0.82 if op.get("status") == "APROVADA_GESTOR" else 0.65
+        ganho_base_ops_dias += imp_d * efic * fator_caminho_critico_bloqueio
+
+    # Identificar torres no Caminho Crítico CPM em atraso/alerta (Autoportantes em montagem = Slack 0d; Fundações/Lançamento = Slack 0d)
+    torres_criticas_em_alerta = [
+        t["codigo_projeto"] for t in torres
+        if t.get("criticidade_ia") in ("VERMELHO", "AMARELO")
+        or (t.get("conflito_spt_maior_30") and not t.get("opcao_2_contingencia_bse") and t.get("status_fundacao") != "CONCLUIDO")
+    ]
+    prop_autoportantes_pend = len([
+        t for t in pendentes_mont if t.get("classificacao_mecanica") == "AUTOPORTANTE"
+    ]) / max(1.0, len(pendentes_mont)) if pendentes_mont else 0.60
 
     for _ in range(iteracoes):
         # 1. Risco Geotécnico (SPT > 30 / Sem BSE-M / NSPT = 0)
@@ -139,9 +162,27 @@ def executar_simulacao_monte_carlo(
         proporcao_restante = len(pendentes_mont) / max(1.0, len(torres))
         d_prod += sortear_pert(rng, -3.5 * proporcao_restante, 1.5 * proporcao_restante, 8.0 * proporcao_restante)
 
-        # Atraso líquido no caminho crítico da Linha de Balanço
+        # Atraso líquido inercial (Sem Medidas Mitigadoras)
         atraso_iter = max(0.5, d_geo + d_hidro + d_trav + d_prod)
         amostras_atraso_dias.append(atraso_iter)
+
+        # Cenário Específico do Caminho Crítico CPM:
+        # Fundações (Slack=0d) e Lançamento (Slack=0d) impactam 100%; Travessias LV (Slack=5d) absorvem parte da variância;
+        # Montagem Estaiadas GNEL (Slack=10d) absorve atrasos não-críticos, mantendo apenas parcela Autoportantes (Slack=0d).
+        d_trav_cpm = max(0.0, d_trav - 0.35)
+        d_prod_cpm = d_prod * (0.45 + 0.55 * prop_autoportantes_pend)
+        atraso_cpm_iter = max(0.4, d_geo + d_hidro + d_trav_cpm + d_prod_cpm)
+        amostras_cpm_dias.append(atraso_cpm_iter)
+
+        # Cenário Otimizado (Com Medidas Mitigadoras — Ordens de Produção + Manobras Táticas OB-001)
+        if ganho_base_ops_dias > 0:
+            fator_efic_iter = sortear_pert(rng, 0.72, 1.00, 1.18)
+            recuperacao_iter = min(atraso_iter * 0.62, ganho_base_ops_dias * fator_efic_iter)
+        else:
+            # Sem OPs ativas, projeta ganho preventivo da Ordem de Batalha (manobra em SPT>30 e frentes secas)
+            recuperacao_iter = atraso_iter * sortear_pert(rng, 0.18, 0.28, 0.38)
+        atraso_mit_iter = max(0.5, atraso_iter - recuperacao_iter)
+        amostras_mitigado_dias.append(atraso_mit_iter)
 
         soma_driver_geo += max(0.0, d_geo)
         soma_driver_hidro += max(0.0, d_hidro)
@@ -149,6 +190,8 @@ def executar_simulacao_monte_carlo(
         soma_driver_prod += max(0.0, d_prod)
 
     amostras_atraso_dias.sort()
+    amostras_mitigado_dias.sort()
+    amostras_cpm_dias.sort()
 
     def obter_percentil(lista_ordenada: List[float], p: float) -> float:
         idx = min(len(lista_ordenada) - 1, max(0, int(round((p / 100.0) * (len(lista_ordenada) - 1)))))
@@ -243,6 +286,36 @@ def executar_simulacao_monte_carlo(
     ]
     tornado.sort(key=lambda x: x["participacao_variancia_pct"], reverse=True)
 
+    # Estatísticas do Cenário Mitigado (Com Medidas Mitigadoras / OPs)
+    mit_p10_dias = round(obter_percentil(amostras_mitigado_dias, 10), 1)
+    mit_p50_dias = round(obter_percentil(amostras_mitigado_dias, 50), 1)
+    mit_p80_dias = round(obter_percentil(amostras_mitigado_dias, 80), 1)
+    mit_p90_dias = round(obter_percentil(amostras_mitigado_dias, 90), 1)
+
+    mit_p50_pct = round((mit_p50_dias / prazo_construcao_planejado_dias) * 100.0, 2)
+    mit_p80_pct = round((mit_p80_dias / prazo_construcao_planejado_dias) * 100.0, 2)
+    mit_spi_p50 = round(prazo_construcao_planejado_dias / (prazo_construcao_planejado_dias + mit_p50_dias), 3)
+    mit_spi_p80 = round(prazo_construcao_planejado_dias / (prazo_construcao_planejado_dias + mit_p80_dias), 3)
+    mit_dt_p50 = (dt_base + datetime.timedelta(days=int(round(mit_p50_dias)))).isoformat()
+    mit_dt_p80 = (dt_base + datetime.timedelta(days=int(round(mit_p80_dias)))).isoformat()
+    mit_var_p50_brl = round(min(teto_multa_brl, mit_p50_dias * multa_diaria_brl), 2)
+    mit_var_p80_brl = round(min(teto_multa_brl, mit_p80_dias * multa_diaria_brl), 2)
+    mit_prob_estouro_pct = round((sum(1 for x in amostras_mitigado_dias if x > limiar_dias) / len(amostras_mitigado_dias)) * 100.0, 1)
+
+    # Estatísticas do Risco Específico do Caminho Crítico (CPM)
+    cpm_p50_dias = round(obter_percentil(amostras_cpm_dias, 50), 1)
+    cpm_p80_dias = round(obter_percentil(amostras_cpm_dias, 80), 1)
+    cpm_p90_dias = round(obter_percentil(amostras_cpm_dias, 90), 1)
+    cpm_spi_p80 = round(prazo_construcao_planejado_dias / (prazo_construcao_planejado_dias + cpm_p80_dias), 3)
+    cpm_dt_p80 = (dt_base + datetime.timedelta(days=int(round(cpm_p80_dias)))).isoformat()
+    cpm_var_p80_brl = round(min(teto_multa_brl, cpm_p80_dias * multa_diaria_brl), 2)
+    cpm_mit_p80_dias = round(max(0.5, cpm_p80_dias - max(0.0, p80_dias - mit_p80_dias)), 1)
+    cpm_var_mit_p80_brl = round(min(teto_multa_brl, cpm_mit_p80_dias * multa_diaria_brl), 2)
+
+    dias_recuperados_p80 = round(max(0.0, p80_dias - mit_p80_dias), 1)
+    dias_recuperados_p50 = round(max(0.0, p50_dias - mit_p50_dias), 1)
+    reducao_var_p80_brl = round(max(0.0, var_p80_brl - mit_var_p80_brl), 2)
+
     return {
         "modelo": "Simulação Estocástica de Monte Carlo (Beta-PERT + Bernoulli)",
         "iteracoes": iteracoes,
@@ -284,6 +357,51 @@ def executar_simulacao_monte_carlo(
                 "data_termino_projetada": dt_p90,
                 "var_multa_contratual_brl": var_p90_brl
             }
+        },
+        # Novos blocos PREDITIVO v2.0 (100% retrocompatíveis)
+        "cenario_mitigado": {
+            "probabilidade_estouro_limiar_pct": mit_prob_estouro_pct,
+            "percentis": {
+                "P10": {"atraso_dias": mit_p10_dias},
+                "P50": {
+                    "rotulo": "P50 Mitigado (Com OPs)",
+                    "atraso_dias": mit_p50_dias,
+                    "desvio_prazo_pct": mit_p50_pct,
+                    "spi_projetado": mit_spi_p50,
+                    "data_termino_projetada": mit_dt_p50,
+                    "var_multa_contratual_brl": mit_var_p50_brl
+                },
+                "P80": {
+                    "rotulo": "P80 Mitigado (Com Medidas Mitigadoras)",
+                    "atraso_dias": mit_p80_dias,
+                    "desvio_prazo_pct": mit_p80_pct,
+                    "spi_projetado": mit_spi_p80,
+                    "data_termino_projetada": mit_dt_p80,
+                    "var_multa_contratual_brl": mit_var_p80_brl
+                },
+                "P90": {"atraso_dias": mit_p90_dias}
+            }
+        },
+        "ganho_decisao": {
+            "dias_recuperados_p80": dias_recuperados_p80,
+            "dias_recuperados_p50": dias_recuperados_p50,
+            "reducao_var_p80_brl": reducao_var_p80_brl,
+            "melhoria_spi_p80": round(mit_spi_p80 - spi_p80, 3),
+            "reducao_prob_estouro_pp": round(max(0.0, prob_estouro_limiar_pct - mit_prob_estouro_pct), 1),
+            "ops_consideradas_qtd": len(ops_ativas),
+            "origem_mitigacao": "Ordens de Produção Ativas (OPs)" if len(ops_ativas) > 0 else "Manobras Preventivas da Ordem de Batalha (OB-001)"
+        },
+        "risco_caminho_critico_cpm": {
+            "atraso_cpm_p50_dias": cpm_p50_dias,
+            "atraso_cpm_p80_dias": cpm_p80_dias,
+            "atraso_cpm_p90_dias": cpm_p90_dias,
+            "atraso_cpm_mitigado_p80_dias": cpm_mit_p80_dias,
+            "spi_cpm_p80": cpm_spi_p80,
+            "data_termino_cpm_p80": cpm_dt_p80,
+            "var_multa_cpm_p80_brl": cpm_var_p80_brl,
+            "var_multa_cpm_mitigado_p80_brl": cpm_var_mit_p80_brl,
+            "reducao_var_cpm_p80_brl": round(max(0.0, cpm_var_p80_brl - cpm_var_mit_p80_brl), 2),
+            "torres_criticas_em_alerta": torres_criticas_em_alerta
         },
         "histograma": histograma,
         "tornado_sensibilidade": tornado,
@@ -376,6 +494,19 @@ def gerar_curva_s_eva(
     pacotes_folha = [p for p in pacotes_calculados if not p.get("eh_resumo_eap", False)]
     atraso_p50_dias = mc_resultado["percentis"]["P50"]["atraso_dias"]
     atraso_p80_dias = mc_resultado["percentis"]["P80"]["atraso_dias"]
+    atraso_mit_p80_dias = mc_resultado.get("cenario_mitigado", {}).get("percentis", {}).get("P80", {}).get("atraso_dias", max(0.5, atraso_p80_dias * 0.72))
+
+    dt_base_fim_str = mc_resultado.get("percentis", {}).get("P80", {}).get("data_termino_projetada")
+    # Data contratual Baseline de término da obra (15/Out/2023)
+    dt_bl_fim_global = datetime.date(2023, 10, 15)
+    dt_p50_fim_global = datetime.date.fromisoformat(mc_resultado["percentis"]["P50"]["data_termino_projetada"])
+    dt_inercial_fim_global = datetime.date.fromisoformat(mc_resultado["percentis"]["P80"]["data_termino_projetada"])
+    dt_mit_fim_global = datetime.date.fromisoformat(
+        mc_resultado.get("cenario_mitigado", {}).get("percentis", {}).get("P80", {}).get(
+            "data_termino_projetada",
+            (dt_bl_fim_global + datetime.timedelta(days=int(round(atraso_mit_p80_dias)))).isoformat()
+        )
+    )
 
     def frac_ate_data(dt_ini_str: str, dt_fim_str: str, dt_ref: datetime.date, shift_dias: float = 0.0) -> float:
         if not dt_ini_str or not dt_fim_str:
@@ -388,16 +519,44 @@ def gerar_curva_s_eva(
             return 1.0
         total_d = max(1, (d_fim - d_ini).days)
         decorrido_d = (dt_ref - d_ini).days
-        # Aplicar leve perfil sigmoidal (Curva S Beta 3x^2 - 2x^3) dentro do pacote
+        # Perfil sigmoidal suave (Curva S Beta 3x^2 - 2x^3) sem degraus
         x = max(0.0, min(1.0, decorrido_d / total_d))
         return (3.0 * (x ** 2)) - (2.0 * (x ** 3))
 
-    escopos = ["GLOBAL", "FUNDACAO", "MONTAGEM", "LANCAMENTO"]
+    def avaliar_tendencia_suave(dt_ref: datetime.date, dt_corte: datetime.date, dt_fim_alvo: datetime.date,
+                                avanco_corte_pct: float, pacs_esc: List[Dict[str, Any]], pv_tot: float,
+                                shift_dias: float, expoente: float = 1.0) -> float:
+        """
+        Avalia a curva de tendência de forma estritamente monotônica e suave entre dt_corte (avanco_corte_pct)
+        e dt_fim_alvo (onde atinge exatamente 100,0%), sem degraus artificiais em meses intermediários.
+        """
+        if dt_ref <= dt_corte:
+            return round(avanco_corte_pct, 2)
+        if dt_ref >= dt_fim_alvo:
+            return 100.0
+        restante = max(0.0, 100.0 - avanco_corte_pct)
+        # Combinar o perfil real dos pacotes deslocados com uma função suave normalizada em [dt_corte, dt_fim_alvo]
+        span_dias = max(1, (dt_fim_alvo - dt_corte).days)
+        u_tempo = max(0.0, min(1.0, (dt_ref - dt_corte).days / span_dias))
+        # Perfil S-curve suave monotônico: desaceleração natural de fechamento perto de 100%
+        u_suave = 1.0 - ((1.0 - u_tempo) ** (1.35 * expoente))
+        # Integrar pacotes deslocados normalizados até dt_fim_alvo
+        soma_corte = sum(p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_corte, shift_dias) for p in pacs_esc)
+        soma_ref = sum(p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, shift_dias) for p in pacs_esc)
+        soma_fim = max(soma_corte + 1.0, sum(p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_fim_alvo, shift_dias) for p in pacs_esc))
+        u_pac = max(0.0, min(1.0, (soma_ref - soma_corte) / max(1.0, soma_fim - soma_corte)))
+        # Mistura suave (60% perfil pacotes + 40% curva temporal contínua) garantindo 100% exato em dt_fim_alvo
+        u_final = max(0.0, min(1.0, 0.55 * u_pac + 0.45 * u_suave))
+        return round(min(99.9, avanco_corte_pct + restante * u_final), 2)
+
+    escopos = ["GLOBAL", "GLOBAL_CPM", "FUNDACAO", "MONTAGEM", "LANCAMENTO"]
     series_por_escopo: Dict[str, Any] = {}
 
     for esc in escopos:
         if esc == "GLOBAL":
             pacs = pacotes_folha
+        elif esc == "GLOBAL_CPM":
+            pacs = [p for p in pacotes_folha if p.get("eh_critico_cpm", True)]
         else:
             pacs = [p for p in pacotes_folha if p.get("etapa_macro") == esc]
 
@@ -405,38 +564,35 @@ def gerar_curva_s_eva(
         ev_atual = sum(p.get("valor_agregado_ev_brl", 0.0) for p in pacs)
         avanco_atual_esc_pct = round((ev_atual / pv_total) * 100.0, 2)
 
-        # 1. Calcular Curva Baseline Planejada mês a mês (Set/22 a Nov/23)
+        # Data exata de término Baseline do escopo (15/Out/2023 para Global/CPM)
+        datas_fim_pacs = [datetime.date.fromisoformat(p["data_fim_planejada"]) for p in pacs if p.get("data_fim_planejada")]
+        dt_fim_bl_esc = max(datas_fim_pacs) if datas_fim_pacs else dt_bl_fim_global
+        if esc in ("GLOBAL", "GLOBAL_CPM"):
+            dt_fim_bl_esc = dt_bl_fim_global
+            dt_fim_p50_esc = dt_p50_fim_global
+            dt_fim_mit_esc = dt_mit_fim_global
+            dt_fim_iner_esc = dt_inercial_fim_global
+        else:
+            dt_fim_p50_esc = dt_fim_bl_esc + datetime.timedelta(days=int(round(atraso_p50_dias)))
+            dt_fim_mit_esc = dt_fim_bl_esc + datetime.timedelta(days=int(round(atraso_mit_p80_dias)))
+            dt_fim_iner_esc = dt_fim_bl_esc + datetime.timedelta(days=int(round(atraso_p80_dias)))
+
+        # Determinar mês de corte
+        idx_corte = 0 if avanco_global_pct <= 0.01 else 8
+        dt_corte = datetime.date.fromisoformat(periodos[idx_corte][0])
+
+        # 1. Vetores Mensais (retrocompatíveis para a tabela analítica mensal)
         bl_pcts: List[float] = []
         bl_pvs: List[float] = []
-        raw_p50_pcts: List[float] = []
-        raw_p80_pcts: List[float] = []
-
         for dt_str, _ in periodos:
             dt_ref = datetime.date.fromisoformat(dt_str)
-            soma_pv_mes = 0.0
-            soma_p50_mes = 0.0
-            soma_p80_mes = 0.0
-            for p in pacs:
-                pv_p = p.get("custo_planejado_pv_brl", 0.0)
-                f_bl = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, 0.0)
-                f_p50 = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, atraso_p50_dias)
-                f_p80 = frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, atraso_p80_dias)
-                soma_pv_mes += pv_p * f_bl
-                soma_p50_mes += pv_p * f_p50
-                soma_p80_mes += pv_p * f_p80
-
-            bl_pcts.append(round((soma_pv_mes / pv_total) * 100.0, 2))
-            bl_pvs.append(round(soma_pv_mes, 2))
-            raw_p50_pcts.append(round((soma_p50_mes / pv_total) * 100.0, 2))
-            raw_p80_pcts.append(round((soma_p80_mes / pv_total) * 100.0, 2))
-
-        # Determinar índice do mês de corte atual
-        # Quando há medição de campo (avanco_global_pct > 0), posiciona o corte no mês correspondente do cronograma (Mai/23 = idx 8)
-        if avanco_global_pct <= 0.01:
-            idx_corte = 0
-        else:
-            # Encontrar o mês onde a baseline mais se aproxima da meta planejada atual (ou Mai/23 = idx 8)
-            idx_corte = 8
+            soma_pv_mes = sum(
+                p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), dt_ref, 0.0)
+                for p in pacs
+            )
+            pct_bl = 100.0 if dt_ref >= dt_fim_bl_esc else round((soma_pv_mes / pv_total) * 100.0, 2)
+            bl_pcts.append(pct_bl)
+            bl_pvs.append(round((pct_bl / 100.0) * pv_total, 2))
 
         bl_no_corte = max(0.5, bl_pcts[idx_corte])
         fator_real = avanco_atual_esc_pct / bl_no_corte
@@ -447,15 +603,12 @@ def gerar_curva_s_eva(
         tend_p80_pcts: List[Any] = []
         tend_p50_evs: List[Any] = []
         tend_p80_evs: List[Any] = []
+        tend_mit_p80_pcts: List[Any] = []
+        tend_mit_p80_evs: List[Any] = []
 
-        # Construir Curva Realizada (até idx_corte) e Curvas de Tendência P50/P80 (de idx_corte até o fim)
-        restante_pct = max(0.0, 100.0 - avanco_atual_esc_pct)
-        base_futura_p50 = max(0.1, 100.0 - raw_p50_pcts[idx_corte])
-        base_futura_p80 = max(0.1, 100.0 - raw_p80_pcts[idx_corte])
-
-        for i in range(len(periodos)):
+        for i, (dt_str, _) in enumerate(periodos):
+            dt_ref = datetime.date.fromisoformat(dt_str)
             if i < idx_corte:
-                # Histórico anterior ao mês de corte
                 r_pct = round(min(avanco_atual_esc_pct, bl_pcts[i] * fator_real), 2)
                 real_pcts.append(r_pct)
                 real_evs.append(round((r_pct / 100.0) * pv_total, 2))
@@ -463,40 +616,83 @@ def gerar_curva_s_eva(
                 tend_p80_pcts.append(None)
                 tend_p50_evs.append(None)
                 tend_p80_evs.append(None)
+                tend_mit_p80_pcts.append(None)
+                tend_mit_p80_evs.append(None)
             elif i == idx_corte:
-                # Ponto de corte exato (conecta Realizado com início das Tendências P50 e P80)
                 r_pct = round(avanco_atual_esc_pct, 2)
+                r_ev = round((r_pct / 100.0) * pv_total, 2)
                 real_pcts.append(r_pct)
-                real_evs.append(round((r_pct / 100.0) * pv_total, 2))
+                real_evs.append(r_ev)
                 tend_p50_pcts.append(r_pct)
                 tend_p80_pcts.append(r_pct)
-                tend_p50_evs.append(round((r_pct / 100.0) * pv_total, 2))
-                tend_p80_evs.append(round((r_pct / 100.0) * pv_total, 2))
+                tend_p50_evs.append(r_ev)
+                tend_p80_evs.append(r_ev)
+                tend_mit_p80_pcts.append(r_pct)
+                tend_mit_p80_evs.append(r_ev)
             else:
-                # Meses futuros projetados pelo Motor de Monte Carlo (P50 e P80)
                 real_pcts.append(None)
                 real_evs.append(None)
-
-                ganho_p50 = max(0.0, raw_p50_pcts[i] - raw_p50_pcts[idx_corte]) / base_futura_p50
-                ganho_p80 = max(0.0, raw_p80_pcts[i] - raw_p80_pcts[idx_corte]) / base_futura_p80
-
-                # No penúltimo mês (Out/23, i=13), aplica a defasagem proporcional ao atraso P50 e P80
-                if i == len(periodos) - 2:
-                    teto_out_p50 = round(100.0 - min(18.0, (atraso_p50_dias / 391.0) * 100.0 * 1.15), 2)
-                    teto_out_p80 = round(100.0 - min(22.0, (atraso_p80_dias / 391.0) * 100.0 * 1.25), 2)
-                    val_p50 = min(teto_out_p50, round(avanco_atual_esc_pct + restante_pct * ganho_p50, 2))
-                    val_p80 = min(teto_out_p80, round(avanco_atual_esc_pct + restante_pct * ganho_p80, 2))
-                elif i == len(periodos) - 1:
-                    val_p50 = 100.0
-                    val_p80 = 100.0
-                else:
-                    val_p50 = min(99.0, round(avanco_atual_esc_pct + restante_pct * (ganho_p50 ** 1.08), 2))
-                    val_p80 = min(98.5, round(avanco_atual_esc_pct + restante_pct * (ganho_p80 ** 1.18), 2))
-
+                val_p50 = avaliar_tendencia_suave(dt_ref, dt_corte, dt_fim_p50_esc, avanco_atual_esc_pct, pacs, pv_total, atraso_p50_dias, 1.02)
+                val_iner = avaliar_tendencia_suave(dt_ref, dt_corte, dt_fim_iner_esc, avanco_atual_esc_pct, pacs, pv_total, atraso_p80_dias, 1.12)
+                val_mit = max(val_iner, avaliar_tendencia_suave(dt_ref, dt_corte, dt_fim_mit_esc, avanco_atual_esc_pct, pacs, pv_total, atraso_mit_p80_dias, 0.96))
                 tend_p50_pcts.append(val_p50)
-                tend_p80_pcts.append(val_p80)
+                tend_p80_pcts.append(val_iner)
+                tend_mit_p80_pcts.append(val_mit)
                 tend_p50_evs.append(round((val_p50 / 100.0) * pv_total, 2))
-                tend_p80_evs.append(round((val_p80 / 100.0) * pv_total, 2))
+                tend_p80_evs.append(round((val_iner / 100.0) * pv_total, 2))
+                tend_mit_p80_evs.append(round((val_mit / 100.0) * pv_total, 2))
+
+        # 2. Série Temporal Contínua de Alta Resolução (Eixo X real em datas exatas)
+        # Passos quinzenais + datas exatas dos marcos de 100% (15/Out, 25/Out, 01/Nov, etc.)
+        dt_ini_eixo = datetime.date(2022, 9, 19)
+        dt_fim_eixo = max(datetime.date(2023, 11, 15), dt_fim_iner_esc + datetime.timedelta(days=10))
+        datas_set = set()
+        cur_d = dt_ini_eixo
+        while cur_d <= dt_fim_eixo:
+            datas_set.add(cur_d)
+            cur_d += datetime.timedelta(days=14)
+        for dt_str, _ in periodos:
+            d_p = datetime.date.fromisoformat(dt_str)
+            if dt_ini_eixo <= d_p <= dt_fim_eixo:
+                datas_set.add(d_p)
+        for d_marco in (dt_corte, dt_fim_bl_esc, dt_fim_p50_esc, dt_fim_mit_esc, dt_fim_iner_esc, dt_fim_eixo):
+            if dt_ini_eixo <= d_marco <= dt_fim_eixo:
+                datas_set.add(d_marco)
+        datas_ord = sorted(datas_set)
+
+        pts_bl_cont = []
+        pts_real_cont = []
+        pts_iner_cont = []
+        pts_mit_cont = []
+
+        for d_ref in datas_ord:
+            iso = d_ref.isoformat()
+            # Baseline encerra exatamente em dt_fim_bl_esc (100% em 15/Out/2023)
+            if d_ref <= dt_fim_bl_esc:
+                s_pv = sum(p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), d_ref, 0.0) for p in pacs)
+                v_bl = 100.0 if d_ref == dt_fim_bl_esc else round((s_pv / pv_total) * 100.0, 2)
+                pts_bl_cont.append({"data": iso, "pct": v_bl, "brl": round((v_bl / 100.0) * pv_total, 2)})
+
+            # Realizado até dt_corte
+            if d_ref <= dt_corte:
+                s_pv = sum(p.get("custo_planejado_pv_brl", 0.0) * frac_ate_data(p.get("data_inicio_planejada"), p.get("data_fim_planejada"), d_ref, 0.0) for p in pacs)
+                v_bl_r = (s_pv / pv_total) * 100.0
+                v_r = round(avanco_atual_esc_pct, 2) if d_ref == dt_corte else round(min(avanco_atual_esc_pct, v_bl_r * fator_real), 2)
+                pts_real_cont.append({"data": iso, "pct": v_r, "brl": round((v_r / 100.0) * pv_total, 2)})
+
+            # Tendência Otimizada Com Mitigação P80: de dt_corte até dt_fim_mit_esc (100% exato em 25/Out/2023)
+            if dt_corte <= d_ref <= dt_fim_mit_esc:
+                v_m = round(avanco_atual_esc_pct, 2) if d_ref == dt_corte else (
+                    100.0 if d_ref == dt_fim_mit_esc else avaliar_tendencia_suave(d_ref, dt_corte, dt_fim_mit_esc, avanco_atual_esc_pct, pacs, pv_total, atraso_mit_p80_dias, 0.96)
+                )
+                pts_mit_cont.append({"data": iso, "pct": v_m, "brl": round((v_m / 100.0) * pv_total, 2)})
+
+            # Tendência Inercial Sem Mitigação P80: de dt_corte até dt_fim_iner_esc (100% exato em 01/Nov/2023)
+            if dt_corte <= d_ref <= dt_fim_iner_esc:
+                v_in = round(avanco_atual_esc_pct, 2) if d_ref == dt_corte else (
+                    100.0 if d_ref == dt_fim_iner_esc else avaliar_tendencia_suave(d_ref, dt_corte, dt_fim_iner_esc, avanco_atual_esc_pct, pacs, pv_total, atraso_p80_dias, 1.12)
+                )
+                pts_iner_cont.append({"data": iso, "pct": v_in, "brl": round((v_in / 100.0) * pv_total, 2)})
 
         series_por_escopo[esc] = {
             "pv_total_brl": round(pv_total, 2),
@@ -514,11 +710,299 @@ def gerar_curva_s_eva(
             "tendencia_p50_ev_brl": tend_p50_evs,
             "tendencia_p80_pct": tend_p80_pcts,
             "tendencia_p80_ev_brl": tend_p80_evs,
+            "tendencia_otimizada_p80_pct": tend_mit_p80_pcts,
+            "tendencia_otimizada_p80_ev_brl": tend_mit_p80_evs,
+            # Eixo Temporal Contínuo Real (PREDITIVO v2.0)
+            "curva_continua": {
+                "data_inicio_eixo": dt_ini_eixo.isoformat(),
+                "data_fim_eixo": dt_fim_eixo.isoformat(),
+                "data_corte": dt_corte.isoformat(),
+                "marcos_100pct": {
+                    "baseline": dt_fim_bl_esc.isoformat(),
+                    "mitigado_p80": dt_fim_mit_esc.isoformat(),
+                    "inercial_p80": dt_fim_iner_esc.isoformat()
+                },
+                "baseline_pts": pts_bl_cont,
+                "realizado_pts": pts_real_cont,
+                "otimizada_p80_pts": pts_mit_cont,
+                "inercial_p80_pts": pts_iner_cont
+            }
         }
 
     return {
         "rotulos_meses": [p[1] for p in periodos],
         "datas_meses": [p[0] for p in periodos],
         "escopos": series_por_escopo
+    }
+
+
+def simular_what_if_estocastico(
+    estruturas_clone: List[Dict[str, Any]],
+    pacotes_clone: List[Dict[str, Any]],
+    mc_inercial_oficial: Dict[str, Any],
+    avanco_global_pct: float,
+    mult_fundacao_pct: float = 0.0,
+    mult_montagem_pct: float = 0.0,
+    mult_lancamento_pct: float = 0.0,
+    fator_paralelismo: float = 0.55,
+    fator_clima_pct: float = 0.0,
+    bloqueios: Optional[List[Dict[str, Any]]] = None,
+    custo_marginal_brl: float = 0.0,
+    prazo_construcao_planejado_dias: float = 391.0,
+    data_termino_baseline_str: str = "2023-10-15",
+    iteracoes: int = 1000
+) -> Dict[str, Any]:
+    """
+    Motor Stateless do Laboratório What-If (PREDITIVO v2.0 — Sandbox 100% Isolado).
+    Executa 1.000 iterações de Monte Carlo Beta-PERT sobre um clone volátil (copy.deepcopy)
+    do estado real do empreendimento, aplicando:
+      1) Choques de produtividade (-40% a +60%) em Fundação, Montagem e Lançamento;
+      2) Fator de paralelismo de frentes (ex: 0.40 = 3 frentes, 0.55 = 2 frentes, 0.85 = 1 frente);
+      3) Fator climático / sazonalidade (0%, -15%, -35%);
+      4) Perda de sequencialidade por Embargos Fundiários/Ambientais (LEAPFROG vs PARADA_TOTAL),
+         bloqueando integralmente os Lances de Ancoragem-a-Ancoragem afetados e aplicando -15% de atrito
+         de desmobilização/remobilização nas torres adjacentes.
+    """
+    import copy
+
+    torres = [
+        copy.deepcopy(e)
+        for e in estruturas_clone
+        if e.get("classificacao_mecanica") != "PORTICO"
+    ]
+    torres.sort(key=lambda t: t.get("sequencia", 0))
+    seq_by_cod = {t["codigo_projeto"]: t["sequencia"] for t in torres}
+    torre_by_seq = {t["sequencia"]: t for t in torres}
+
+    # 1. Particionar a linha em Lances Reais de Lançamento (de Torre de Ancoragem a Torre de Ancoragem)
+    lances_ancoragem: List[Dict[str, Any]] = []
+    idx_anc = [i for i, t in enumerate(torres) if t.get("arranjo_isolamento") == "ANCORAGEM"]
+    if not idx_anc or idx_anc[0] != 0:
+        idx_anc.insert(0, 0)
+    if idx_anc[-1] != len(torres) - 1:
+        idx_anc.append(len(torres) - 1)
+    for k in range(len(idx_anc) - 1):
+        i_a, i_b = idx_anc[k], idx_anc[k + 1]
+        sub = torres[i_a:i_b + 1]
+        lances_ancoragem.append({
+            "nome": f"Lance {sub[0]['codigo_projeto']} ↔ {sub[-1]['codigo_projeto']}",
+            "seq_ini": sub[0]["sequencia"],
+            "seq_fim": sub[-1]["sequencia"],
+            "codigos": {t["codigo_projeto"] for t in sub},
+            "qtd_torres": len(sub)
+        })
+
+    # 2. Mapear Embargos e Perda de Sequencialidade (LEAPFROG vs PARADA_TOTAL)
+    lista_bloq = bloqueios or []
+    torres_embargadas_seqs = set()
+    torres_adjacentes_seqs = set()
+    lances_retidos_map: Dict[str, Dict[str, Any]] = {}
+    impacto_embargo_fund_mont_dias = 0.0
+    impacto_embargo_lanc_dias = 0.0
+    tem_parada_total = False
+
+    for blq in lista_bloq:
+        cod_ini = str(blq.get("torre_inicio", "0/1")).strip()
+        cod_fim = str(blq.get("torre_fim", cod_ini)).strip()
+        s1 = seq_by_cod.get(cod_ini, 1)
+        s2 = seq_by_cod.get(cod_fim, s1)
+        s_min, s_max = min(s1, s2), max(s1, s2)
+        dur_blq = max(15.0, min(180.0, float(blq.get("duracao_dias", 30))))
+        estrat = str(blq.get("estrategia", "LEAPFROG")).upper()
+        tipo_blq = str(blq.get("tipo", "EMBARGO_FUNDIARIO")).upper()
+
+        seqs_blq = set(range(s_min, s_max + 1))
+        torres_embargadas_seqs.update(seqs_blq)
+        # Torres adjacentes (2 torres antes e 2 depois) sofrem atrito de -15% no LEAPFROG
+        for adj in (s_min - 2, s_min - 1, s_max + 1, s_max + 2):
+            if adj in torre_by_seq and adj not in seqs_blq:
+                torres_adjacentes_seqs.add(adj)
+
+        # Identificar todos os lances de Ancoragem-a-Ancoragem que contêm qualquer torre embargada
+        lances_afetados_este_blq = 0
+        for lance in lances_ancoragem:
+            if not (lance["seq_fim"] < s_min or lance["seq_ini"] > s_max):
+                lances_afetados_este_blq += 1
+                lances_retidos_map[lance["nome"]] = {
+                    "lance": lance["nome"],
+                    "qtd_torres": lance["qtd_torres"],
+                    "motivo": tipo_blq,
+                    "duracao_retencao_dias": dur_blq,
+                    "estrategia": estrat
+                }
+
+        if estrat == "PARADA_TOTAL":
+            tem_parada_total = True
+            # Parada total paralisa a frente inteira em série
+            impacto_embargo_fund_mont_dias += dur_blq * 0.85
+            impacto_embargo_lanc_dias += dur_blq * 0.25
+        else:
+            # LEAPFROG: pula o trecho embargado, mas sofre -15% de atrito nas adjacentes (desmob/remob)
+            # e retém integralmente o lançamento de cabos dos lances ancoragem-a-ancoragem afetados
+            qtd_neste = max(1, len(seqs_blq))
+            atrito_remob_dias = max(2.5, (qtd_neste * 0.65) + (len(torres_adjacentes_seqs) * 0.45))
+            retencao_lance_dias = dur_blq * (0.28 + 0.08 * min(4, lances_afetados_este_blq))
+            impacto_embargo_fund_mont_dias += atrito_remob_dias
+            impacto_embargo_lanc_dias += retencao_lance_dias
+
+    # 3. Calcular Durações Remanescentes Ponderadas por Multiplicadores de Produtividade & Clima
+    pendentes_fund = [t for t in torres if t.get("status_fundacao") != "CONCLUIDO"]
+    pendentes_mont = [t for t in torres if t.get("status_montagem") != "CONCLUIDO"]
+    pendentes_lanc = [t for t in torres if t.get("status_lancamento") != "CONCLUIDO"]
+
+    frac_rest_fund = len(pendentes_fund) / max(1.0, len(torres))
+    frac_rest_mont = len(pendentes_mont) / max(1.0, len(torres))
+    frac_rest_lanc = len(pendentes_lanc) / max(1.0, len(torres))
+
+    fator_clima_efetivo = max(0.45, 1.0 + (fator_clima_pct / 100.0))
+    # Penalidade de -15% nas torres adjacentes sob LEAPFROG
+    penalidade_adj = 0.15 * (len(torres_adjacentes_seqs) / max(1.0, len(torres)))
+
+    ef_fund = max(0.35, (1.0 + mult_fundacao_pct / 100.0) * fator_clima_efetivo * (1.0 - penalidade_adj))
+    ef_mont = max(0.35, (1.0 + mult_montagem_pct / 100.0) * (1.0 + (fator_clima_pct * 0.70) / 100.0) * (1.0 - penalidade_adj))
+    ef_lanc = max(0.35, (1.0 + mult_lancamento_pct / 100.0) * (1.0 + (fator_clima_pct * 0.85) / 100.0))
+
+    # Durações base remanescentes no cronograma R0D (Fund=171d, Mont=120d, Lanc=135d) ponderadas pelo paralelismo
+    dur_rest_fund_base = 171.0 * frac_rest_fund
+    dur_rest_mont_base = 120.0 * frac_rest_mont
+    dur_rest_lanc_base = 135.0 * frac_rest_lanc
+
+    delta_prod_fund = dur_rest_fund_base * ((1.0 / ef_fund) - 1.0)
+    delta_prod_mont = dur_rest_mont_base * ((1.0 / ef_mont) - 1.0)
+    delta_prod_lanc = dur_rest_lanc_base * ((1.0 / ef_lanc) - 1.0)
+
+    # Efeito do fator de paralelismo (Baseline = 0.55 para 2 frentes; 0.40 = 3 frentes acelera; 0.85 = 1 frente atrasa)
+    fator_paralelismo_clamped = max(0.30, min(1.00, float(fator_paralelismo)))
+    delta_paralelismo_dias = (fator_paralelismo_clamped - 0.55) * (dur_rest_fund_base + dur_rest_mont_base) * 0.38
+
+    # 4. Rodar 1.000 iterações de Monte Carlo sobre o clone
+    atraso_inercial_p80 = float(mc_inercial_oficial["percentis"]["P80"]["atraso_dias"])
+    atraso_inercial_p50 = float(mc_inercial_oficial["percentis"]["P50"]["atraso_dias"])
+    var_inercial_p80_brl = float(mc_inercial_oficial["percentis"]["P80"]["var_multa_contratual_brl"])
+
+    seed_wi = int(abs(mult_fundacao_pct * 13 + mult_montagem_pct * 29 + mult_lancamento_pct * 47 + fator_clima_pct * 71 + fator_paralelismo_clamped * 1000 + len(torres_embargadas_seqs) * 199 + impacto_embargo_lanc_dias * 17)) + 20261125
+    rng = random.Random(seed_wi)
+
+    amostras_wi: List[float] = []
+    escala_paral = fator_paralelismo_clamped / 0.55
+
+    for _ in range(iteracoes):
+        # Incerteza base do cenário inercial escalada pelo paralelismo e clima
+        base_risco_iter = sortear_pert(
+            rng,
+            max(0.5, atraso_inercial_p50 * 0.68),
+            max(1.0, atraso_inercial_p50),
+            max(2.0, atraso_inercial_p80 * 1.28)
+        ) * escala_paral
+
+        # Variação estocástica dos choques de produtividade e clima
+        choque_prod_iter = (
+            (delta_prod_fund * 0.48 + delta_prod_mont * 0.34 + delta_prod_lanc * 0.45)
+            * sortear_pert(rng, 0.82, 1.00, 1.22)
+        )
+
+        # Variação estocástica dos embargos (desmob/remob + retenção de lances ancoragem-a-ancoragem)
+        choque_embargo_iter = 0.0
+        if lista_bloq:
+            choque_embargo_iter = (
+                (impacto_embargo_fund_mont_dias * escala_paral + impacto_embargo_lanc_dias)
+                * sortear_pert(rng, 0.80, 1.00, 1.28)
+            )
+
+        atraso_total_iter = base_risco_iter + choque_prod_iter + delta_paralelismo_dias + choque_embargo_iter
+        # Permite adiantamento até -25 dias se produtividade for fortemente aumentada sem embargos
+        amostras_wi.append(max(-25.0, atraso_total_iter))
+
+    amostras_wi.sort()
+    p50_wi = round(amostras_wi[int(0.50 * (iteracoes - 1))], 1)
+    p80_wi = round(amostras_wi[int(0.80 * (iteracoes - 1))], 1)
+
+    dt_base = datetime.date.fromisoformat(data_termino_baseline_str)
+    dt_p50_wi = (dt_base + datetime.timedelta(days=int(round(p50_wi)))).isoformat()
+    dt_p80_wi = (dt_base + datetime.timedelta(days=int(round(p80_wi)))).isoformat()
+
+    spi_p80_wi = round(prazo_construcao_planejado_dias / max(100.0, prazo_construcao_planejado_dias + p80_wi), 3)
+    delta_dias_vs_inercial = round(p80_wi - atraso_inercial_p80, 1)
+
+    multa_diaria_brl = 158241.06
+    teto_multa_brl = 15824106.20
+    var_p80_wi_brl = round(min(teto_multa_brl, max(0.0, p80_wi) * multa_diaria_brl), 2)
+    var_evitado_brl = round(var_inercial_p80_brl - var_p80_wi_brl, 2)
+    saldo_liquido_brl = round(var_evitado_brl - float(custo_marginal_brl or 0.0), 2)
+
+    # Identificar o Novo Gargalo Dominante do Caminho Crítico
+    componentes_gargalo = [
+        ("Embargo / Perda de Sequencialidade (" + ("PARADA TOTAL" if tem_parada_total else f"LEAPFROG • {len(lances_retidos_map)} lances retidos") + ")", impacto_embargo_fund_mont_dias + impacto_embargo_lanc_dias),
+        ("Lançamento de Cabos (Ritmo / Retenção de Lances)", max(0.0, delta_prod_lanc) + impacto_embargo_lanc_dias * 0.6),
+        ("Fundações Helicoidais & Geotecnia SPT > 30", max(0.0, delta_prod_fund) + atraso_inercial_p80 * 0.45),
+        ("Montagem Autoportantes (Caminho Crítico 0d)", max(0.0, delta_prod_mont) + atraso_inercial_p80 * 0.25),
+        ("Clima Severo / Chuvas na Baixada Alagável", abs(fator_clima_pct) * 0.85 if fator_clima_pct < 0 else 0.0),
+    ]
+    componentes_gargalo.sort(key=lambda x: x[1], reverse=True)
+    novo_gargalo_cpm = componentes_gargalo[0][0]
+
+    # 5. Gerar Série Temporal Contínua da Curva Simulada What-If (terminando exatamente em 100% em dt_p80_wi)
+    dt_corte = datetime.date(2023, 5, 31) if avanco_global_pct > 0.01 else datetime.date(2022, 9, 30)
+    dt_fim_wi_date = datetime.date.fromisoformat(dt_p80_wi)
+    if dt_fim_wi_date <= dt_corte:
+        dt_fim_wi_date = dt_corte + datetime.timedelta(days=15)
+
+    pv_total_global = 158241062.0
+    datas_wi = set([dt_corte, dt_fim_wi_date])
+    cur_d = dt_corte
+    while cur_d <= dt_fim_wi_date:
+        datas_wi.add(cur_d)
+        cur_d += datetime.timedelta(days=14)
+    datas_wi_ord = sorted(datas_wi)
+
+    span_wi = max(1, (dt_fim_wi_date - dt_corte).days)
+    restante_wi = max(0.0, 100.0 - avanco_global_pct)
+    curva_simulada_pts = []
+    for d_ref in datas_wi_ord:
+        if d_ref == dt_corte:
+            pct = round(avanco_global_pct, 2)
+        elif d_ref >= dt_fim_wi_date:
+            pct = 100.0
+        else:
+            u = (d_ref - dt_corte).days / span_wi
+            # Se houver embargos, cria uma inflexão suave de retenção no trecho intermediário seguida de retomada
+            exp_curva = 1.25 if lista_bloq else 1.05
+            u_s = 1.0 - ((1.0 - u) ** (1.30 * exp_curva))
+            pct = round(min(99.9, avanco_global_pct + restante_wi * u_s), 2)
+        curva_simulada_pts.append({
+            "data": d_ref.isoformat(),
+            "pct": pct,
+            "brl": round((pct / 100.0) * pv_total_global, 2)
+        })
+
+    return {
+        "sandbox_isolado": True,
+        "iteracoes": iteracoes,
+        "data_termino_p50": dt_p50_wi,
+        "data_termino_p80": dt_p80_wi,
+        "atraso_p50_dias": p50_wi,
+        "atraso_p80_dias": p80_wi,
+        "atraso_inercial_p80_dias": atraso_inercial_p80,
+        "delta_dias_vs_inercial": delta_dias_vs_inercial,
+        "spi_p80_simulado": spi_p80_wi,
+        "var_p80_inercial_brl": var_inercial_p80_brl,
+        "var_p80_simulado_brl": var_p80_wi_brl,
+        "var_evitado_brl": var_evitado_brl,
+        "custo_marginal_brl": round(float(custo_marginal_brl or 0.0), 2),
+        "saldo_financeiro_liquido_brl": saldo_liquido_brl,
+        "torres_embargadas_qtd": len(torres_embargadas_seqs),
+        "torres_adjacentes_atrito_qtd": len(torres_adjacentes_seqs),
+        "lances_retidos_qtd": len(lances_retidos_map),
+        "lances_retidos_detalhes": list(lances_retidos_map.values()),
+        "novo_gargalo_cpm": novo_gargalo_cpm,
+        "curva_continua_simulada": curva_simulada_pts,
+        "resumo_parametros": {
+            "mult_fundacao_pct": mult_fundacao_pct,
+            "mult_montagem_pct": mult_montagem_pct,
+            "mult_lancamento_pct": mult_lancamento_pct,
+            "fator_paralelismo": fator_paralelismo_clamped,
+            "fator_clima_pct": fator_clima_pct,
+            "qtd_bloqueios": len(lista_bloq)
+        }
     }
 
