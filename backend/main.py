@@ -10,7 +10,7 @@ from typing import List, Optional, Dict, Any
 from fastapi import FastAPI, HTTPException, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 # Caminhos do Projeto
@@ -212,6 +212,35 @@ def init_cloud_db():
     )
     """)
 
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS revisoes_ordem_batalha (
+        versao INTEGER PRIMARY KEY,
+        codigo_ordem TEXT NOT NULL,
+        titulo TEXT NOT NULL,
+        status TEXT NOT NULL,
+        ponto_encontro_torre TEXT NOT NULL,
+        frente3_ativa INTEGER DEFAULT 0,
+        frente3_descricao TEXT DEFAULT '',
+        equipes_fundacao INTEGER DEFAULT 4,
+        equipes_montagem INTEGER DEFAULT 5,
+        equipes_lancamento INTEGER DEFAULT 2,
+        meta_fundacao_str TEXT DEFAULT '',
+        meta_montagem_str TEXT DEFAULT '',
+        meta_lancamento_str TEXT DEFAULT '',
+        justificativa TEXT NOT NULL,
+        created_at TEXT
+    )
+    """)
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS governanca_apontamentos (
+        apontamento_id TEXT PRIMARY KEY,
+        status_governanca TEXT NOT NULL,
+        observacao_gestor TEXT DEFAULT '',
+        updated_at TEXT
+    )
+    """)
+
     # Popula dados iniciais se vazio
     with open(BASELINE_JSON_PATH, "r", encoding="utf-8") as f:
         bl_data = json.load(f)
@@ -233,6 +262,21 @@ def init_cloud_db():
         cur.execute("""
             INSERT INTO revisoes_baseline (versao, titulo_revisao, motivo_revisao, status, limiar_risco_toleravel_pct, nova_ordem_batalha_codigo, created_at)
             VALUES (1, 'Baseline V1 - R0D (06/09/2022) + Lista de Construção Rev.5', 'Carga Inicial do Projeto Executivo (84 Torres / 37,464 km)', 'ATIVA', 4.50, 'OB-001', ?)
+        """, (datetime.datetime.now().isoformat(),))
+
+    cur.execute("SELECT COUNT(*) as c FROM revisoes_ordem_batalha")
+    if cur.fetchone()["c"] == 0:
+        cur.execute("""
+            INSERT INTO revisoes_ordem_batalha (
+                versao, codigo_ordem, titulo, status, ponto_encontro_torre,
+                frente3_ativa, frente3_descricao, equipes_fundacao, equipes_montagem, equipes_lancamento,
+                meta_fundacao_str, meta_montagem_str, meta_lancamento_str, justificativa, created_at
+            ) VALUES (
+                1, 'OB-001', 'Plano de Ataque Estratégico Baseline R0D - LT 500 kV UTE GNA II / SE Campos 2',
+                'VIGENTE', '18/1', 0, '', 4, 5, 2,
+                '0,49 torres/dia (~3,44 torres/semana)', '0,70 torres/dia combinadas (Autop. + GNEL)', '0,28 km/dia (85 vãos / 37,46 km)',
+                'Ordem de Batalha inicial gerada após validação cruzada da Baseline R0D e Lista de Construção Rev.5.', ?
+            )
         """, (datetime.datetime.now().isoformat(),))
 
     conn.commit()
@@ -500,7 +544,91 @@ def obter_cockpit_gestor():
     cur.execute("SELECT * FROM revisoes_baseline ORDER BY versao DESC")
     revisoes = [dict(r) for r in cur.fetchall()]
 
+    # Carregar revisões da Ordem de Batalha e status de governança dos apontamentos
+    try:
+        cur.execute("SELECT * FROM revisoes_ordem_batalha ORDER BY versao DESC")
+        historico_obs = [dict(r) for r in cur.fetchall()]
+    except Exception:
+        historico_obs = []
+
+    try:
+        cur.execute("SELECT * FROM governanca_apontamentos")
+        gov_map = {r["apontamento_id"]: dict(r) for r in cur.fetchall()}
+    except Exception:
+        gov_map = {}
+
     conn.close()
+
+    # Enriquecer apontamentos_recentes com status de governança e calcular KPIs de Auditoria de Fiscalização
+    envios_in_loco = 0
+    envios_remotos = 0
+    torres_inspecionadas_set = set()
+    latencias_min = []
+    for ap in apontamentos_recentes:
+        g_info = gov_map.get(ap["id"], {})
+        ap["status_governanca"] = g_info.get("status_governanca", "PENDENTE_REVISAO")
+        ap["observacao_gestor"] = g_info.get("observacao_gestor", "")
+        dist_m = float(ap.get("distancia_torre_metros") or 0.0)
+        ap["conforme_geofence_50m"] = dist_m <= 50.0
+        if dist_m <= 50.0:
+            envios_in_loco += 1
+        else:
+            envios_remotos += 1
+        torres_inspecionadas_set.add(ap.get("codigo_projeto"))
+        try:
+            dt_c = datetime.datetime.fromisoformat(ap.get("data_hora_coleta") or "")
+            dt_s = datetime.datetime.fromisoformat(ap.get("data_hora_sincronizacao") or "")
+            latencias_min.append(max(0.0, (dt_s - dt_c).total_seconds() / 60.0))
+        except Exception:
+            pass
+
+    tot_aps_aud = len(apontamentos_recentes)
+    auditoria_fiscalizacao = {
+        "total_envios": total_apontamentos,
+        "torres_inspecionadas_qtd": len(torres_inspecionadas_set),
+        "envios_in_loco": envios_in_loco,
+        "envios_remotos": envios_remotos,
+        "conformidade_geofence_pct": round((envios_in_loco / max(1, tot_aps_aud)) * 100.0, 1) if tot_aps_aud > 0 else 100.0,
+        "latencia_media_min": round(sum(latencias_min) / max(1, len(latencias_min)), 1) if latencias_min else 0.0,
+        "homologados_qtd": sum(1 for a in apontamentos_recentes if a["status_governanca"] == "HOMOLOGADO"),
+        "revistoria_qtd": sum(1 for a in apontamentos_recentes if a["status_governanca"] == "RE_VISTORIA_SOLICITADA")
+    }
+
+    # Aplicar a Ordem de Batalha vigente (se houver revisão OB-002+) dinamicamente sobre o objeto retornado
+    ob_vigente = copy.deepcopy(bl_data["ordem_batalha_inicial"])
+    if historico_obs and historico_obs[0]["versao"] > 1:
+        ob_db = historico_obs[0]
+        ob_vigente["codigo_ordem"] = ob_db["codigo_ordem"]
+        ob_vigente["titulo"] = ob_db["titulo"]
+        ob_vigente["status"] = ob_db["status"]
+        ob_vigente["justificativa_limiar_ia"] = ob_db["justificativa"]
+        torre_enc = ob_db["ponto_encontro_torre"]
+        torres_only = [e for e in estruturas_enriquecidas if e["classificacao_mecanica"] != "PORTICO"]
+        seq_enc = next((t["sequencia"] for t in torres_only if t["codigo_projeto"] == torre_enc), 43)
+        t_f1 = [t for t in torres_only if t["sequencia"] <= seq_enc]
+        t_f2 = [t for t in torres_only if t["sequencia"] > seq_enc]
+        ob_vigente["frentes_trabalho"][0]["torre_final"] = f"{torre_enc} (Op. {seq_enc})"
+        ob_vigente["frentes_trabalho"][0]["total_torres"] = len(t_f1)
+        if t_f2:
+            ob_vigente["frentes_trabalho"][1]["torre_final"] = f"{t_f2[0]['codigo_projeto']} (Op. {t_f2[0]['sequencia']})"
+            ob_vigente["frentes_trabalho"][1]["total_torres"] = len(t_f2)
+        if ob_db.get("frente3_ativa"):
+            ob_vigente["frentes_trabalho"].append({
+                "id_frente": "FRENTE_C_ESPECIAL",
+                "nome": f"Frente 03 - Especial ({ob_db.get('frente3_descricao') or 'Travessias / BSE-M'})",
+                "sentido_avanco": "Atuação Pontual Dedicada (Caminho Crítico)",
+                "torre_inicial": "Pontos Críticos SPT>30 / Travessias",
+                "torre_final": "Fechamento Caminho Crítico",
+                "total_torres": 14,
+                "composicao_estruturas": "Trechos SPT > 30 sem BSE-M + Travessias 345kV/138kV",
+                "foco_critico": ob_db.get("frente3_descricao") or "Destravamento de pontos críticos da Linha de Balanço."
+            })
+        ob_vigente["dimensionamento_recursos"][0]["equipes_alocadas"] = f"{ob_db['equipes_fundacao']} Equipes de Cravação Mecanizada (Revisão {ob_db['codigo_ordem']})"
+        ob_vigente["dimensionamento_recursos"][0]["meta_produtividade"] = ob_db["meta_fundacao_str"] or ob_vigente["dimensionamento_recursos"][0]["meta_produtividade"]
+        ob_vigente["dimensionamento_recursos"][1]["equipes_alocadas"] = f"{ob_db['equipes_montagem']} Frentes de Montagem (Autop. + GNEL — {ob_db['codigo_ordem']})"
+        ob_vigente["dimensionamento_recursos"][1]["meta_produtividade"] = ob_db["meta_montagem_str"] or ob_vigente["dimensionamento_recursos"][1]["meta_produtividade"]
+        ob_vigente["dimensionamento_recursos"][2]["equipes_alocadas"] = f"{ob_db['equipes_lancamento']} Frentes de Lançamento & Grampeamento ({ob_db['codigo_ordem']})"
+        ob_vigente["dimensionamento_recursos"][2]["meta_produtividade"] = ob_db["meta_lancamento_str"] or ob_vigente["dimensionamento_recursos"][2]["meta_produtividade"]
 
     # Enriquecer Ordens de Produção com Selo de Prioridade CPM (CRÍTICO Folga 0d / QUASE-CRÍTICO <= 5d / ABSORVÍVEL)
     est_by_cod = {e["codigo_projeto"]: e for e in estruturas_enriquecidas}
@@ -637,7 +765,9 @@ def obter_cockpit_gestor():
             "total_apontamentos_sincronizados": total_apontamentos
         },
         "alertas_validacao_integridade": bl_data["alertas_validacao_integridade"],
-        "ordem_batalha_vigente": bl_data["ordem_batalha_inicial"],
+        "ordem_batalha_vigente": ob_vigente,
+        "historico_ordens_batalha": historico_obs,
+        "auditoria_fiscalizacao": auditoria_fiscalizacao,
         "ordens_producao": ordens_producao,
         "pacotes_cronograma": pacotes_calculados,
         "todas_tarefas_cronograma": bl_data.get("todas_tarefas_cronograma", []),
@@ -1116,6 +1246,140 @@ def simular_cenario_what_if(payload: WhatIfSimulacaoInput):
     # Descarte explícito dos clones voláteis
     del estruturas_clone, pacotes_clone, mc_oficial_clone
     return resultado_wi
+
+
+# ============================================================================
+# GOVERNANÇA v2.0: REVISÃO DA ORDEM DE BATALHA & AUDITORIA DE FISCALIZAÇÃO
+# ============================================================================
+
+class RevisaoOrdemBatalhaInput(BaseModel):
+    titulo: str
+    ponto_encontro_torre: str = "18/1"
+    frente3_ativa: bool = False
+    frente3_descricao: str = ""
+    equipes_fundacao: int = 4
+    equipes_montagem: int = 5
+    equipes_lancamento: int = 2
+    meta_fundacao_str: str = "0,49 torres/dia (~3,44 torres/semana)"
+    meta_montagem_str: str = "0,70 torres/dia combinadas (Autop. + GNEL)"
+    meta_lancamento_str: str = "0,28 km/dia (85 vãos / 37,46 km)"
+    justificativa: str
+
+
+@app.post("/api/ordem-batalha/revisar")
+def criar_revisao_ordem_batalha(payload: RevisaoOrdemBatalhaInput):
+    """Registra uma nova versão auditável da Ordem de Batalha (OB-002, OB-003...) e arquiva a anterior como SUBSTITUÍDA."""
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT MAX(versao) as max_v FROM revisoes_ordem_batalha")
+    nova_v = (cur.fetchone()["max_v"] or 1) + 1
+    novo_cod = f"OB-{nova_v:03d}"
+
+    cur.execute("UPDATE revisoes_ordem_batalha SET status = 'SUBSTITUIDA'")
+    cur.execute("""
+        INSERT INTO revisoes_ordem_batalha (
+            versao, codigo_ordem, titulo, status, ponto_encontro_torre,
+            frente3_ativa, frente3_descricao, equipes_fundacao, equipes_montagem, equipes_lancamento,
+            meta_fundacao_str, meta_montagem_str, meta_lancamento_str, justificativa, created_at
+        ) VALUES (?, ?, ?, 'VIGENTE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        nova_v, novo_cod, payload.titulo, payload.ponto_encontro_torre,
+        1 if payload.frente3_ativa else 0, payload.frente3_descricao or "",
+        payload.equipes_fundacao, payload.equipes_montagem, payload.equipes_lancamento,
+        payload.meta_fundacao_str, payload.meta_montagem_str, payload.meta_lancamento_str,
+        payload.justificativa, datetime.datetime.now().isoformat()
+    ))
+    conn.commit()
+    conn.close()
+    return {"sucesso": True, "versao": nova_v, "codigo_ordem": novo_cod}
+
+
+class GovernancaApontamentoInput(BaseModel):
+    status_governanca: str  # HOMOLOGADO | RE_VISTORIA_SOLICITADA
+    observacao_gestor: Optional[str] = ""
+
+
+@app.post("/api/campo/apontamento/{apontamento_id}/governanca")
+def registrar_governanca_apontamento(apontamento_id: str, payload: GovernancaApontamentoInput):
+    """Permite ao Gestor Homologar ou Solicitar Re-vistoria de um formulário enviado pelo fiscal."""
+    conn = get_db()
+    cur = conn.cursor()
+    now_iso = datetime.datetime.now().isoformat()
+    cur.execute("SELECT apontamento_id FROM governanca_apontamentos WHERE apontamento_id = ?", (apontamento_id,))
+    existe = cur.fetchone()
+    if existe:
+        cur.execute("""
+            UPDATE governanca_apontamentos
+            SET status_governanca = ?, observacao_gestor = ?, updated_at = ?
+            WHERE apontamento_id = ?
+        """, (payload.status_governanca, payload.observacao_gestor or "", now_iso, apontamento_id))
+    else:
+        cur.execute("""
+            INSERT INTO governanca_apontamentos (apontamento_id, status_governanca, observacao_gestor, updated_at)
+            VALUES (?, ?, ?, ?)
+        """, (apontamento_id, payload.status_governanca, payload.observacao_gestor or "", now_iso))
+    conn.commit()
+    conn.close()
+    return {"sucesso": True, "apontamento_id": apontamento_id, "status_governanca": payload.status_governanca}
+
+
+@app.get("/api/campo/log-csv")
+def exportar_log_fiscalizacao_csv():
+    """Exporta o log auditável completo dos envios de campo dos fiscais em formato CSV (compatível com Excel)."""
+    import csv
+    import io
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM apontamentos_campo ORDER BY data_hora_sincronizacao DESC")
+    rows = [dict(r) for r in cur.fetchall()]
+    try:
+        cur.execute("SELECT * FROM governanca_apontamentos")
+        gov_map = {r["apontamento_id"]: dict(r) for r in cur.fetchall()}
+    except Exception:
+        gov_map = {}
+    conn.close()
+
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow([
+        "Protocolo_Local", "Data_Coleta", "Data_Sincronizacao", "Fiscal",
+        "Torre", "Etapa", "Status_Reportado", "Distancia_GPS_m",
+        "Conformidade_Geofence_50m", "Torque_lbft", "Profundidade_m",
+        "Nivel_Risco_IA", "Categoria_IA", "Status_Governanca_Gestor", "Observacao_Campo"
+    ])
+    for r in rows:
+        chk = {}
+        try:
+            chk = json.loads(r.get("checklist_json") or "{}")
+        except Exception:
+            pass
+        dist = float(r.get("distancia_torre_metros") or 0.0)
+        gov_st = gov_map.get(r["id"], {}).get("status_governanca", "PENDENTE_REVISAO")
+        writer.writerow([
+            r.get("sqlite_local_id") or r.get("id"),
+            r.get("data_hora_coleta") or "",
+            r.get("data_hora_sincronizacao") or "",
+            r.get("fiscal_nome") or "",
+            r.get("codigo_projeto") or "",
+            r.get("etapa") or "",
+            r.get("status_reportado") or "",
+            round(dist, 2),
+            "IN_LOCO_OK" if dist <= 50.0 else "REMOTO_BYPASS",
+            chk.get("torque_obtido_lbft", ""),
+            chk.get("profundidade_m", ""),
+            r.get("nivel_risco_ia") or "",
+            r.get("categoria_problema_ia") or "",
+            gov_st,
+            (r.get("observacao_texto") or "").replace("\n", " ")
+        ])
+
+    csv_bytes = ("\ufeff" + output.getvalue()).encode("utf-8")
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="log_fiscalizacao_lt500kv.csv"'}
+    )
 
 
 # Servir o Frontend (Cockpit do Gestor + App Mobile PWA Offline-First do Fiscal)
