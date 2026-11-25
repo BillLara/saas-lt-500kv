@@ -1,5 +1,6 @@
 import os
 import sys
+import copy
 import json
 import math
 import uuid
@@ -17,7 +18,12 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from ai_engine.monte_carlo import executar_simulacao_monte_carlo, simular_impacto_ordem_monte_carlo, gerar_curva_s_eva
+from ai_engine.monte_carlo import (
+    executar_simulacao_monte_carlo,
+    simular_impacto_ordem_monte_carlo,
+    gerar_curva_s_eva,
+    simular_what_if_estocastico,
+)
 
 DB_DIR = os.path.join(BASE_DIR, "database")
 BASELINE_JSON_PATH = os.path.join(DB_DIR, "baseline_consolidada_v1.json")
@@ -1050,6 +1056,66 @@ def aprovar_ordem_producao(ordem_id: str):
     conn.commit()
     conn.close()
     return {"sucesso": True}
+
+
+# ============================================================================
+# LABORATÓRIO WHAT-IF (SANDBOX 100% VOLÁTIL — ZERO ESCRITA NO BANCO DE DADOS)
+# ============================================================================
+
+class BloqueioWhatIfInput(BaseModel):
+    tipo: str = "EMBARGO_FUNDIARIO"  # EMBARGO_FUNDIARIO | EMBARGO_AMBIENTAL
+    torre_inicio: str = "7/1"
+    torre_fim: str = "9/1"
+    duracao_dias: int = 45
+    estrategia: str = "LEAPFROG"     # LEAPFROG | PARADA_TOTAL
+
+
+class WhatIfSimulacaoInput(BaseModel):
+    mult_fundacao_pct: float = 0.0
+    mult_montagem_pct: float = 0.0
+    mult_lancamento_pct: float = 0.0
+    fator_paralelismo: float = 0.55
+    fator_clima_pct: float = 0.0
+    bloqueios: List[BloqueioWhatIfInput] = []
+    custo_marginal_brl: float = 0.0
+
+
+@app.post("/api/what-if/simular")
+def simular_cenario_what_if(payload: WhatIfSimulacaoInput):
+    """
+    Endpoint 100% STATELESS (Sandbox):
+    - Lê o estado oficial atual em modo somente leitura (sem qualquer INSERT/UPDATE/DELETE).
+    - Executa copy.deepcopy() obrigatório sobre estruturas, pacotes e Monte Carlo oficiais.
+    - Roda 1.000 iterações de Monte Carlo sobre o clone em memória e descarta o clone ao responder.
+    """
+    estado_oficial = obter_cockpit_gestor()
+
+    estruturas_clone = copy.deepcopy(estado_oficial["estruturas"])
+    pacotes_clone = copy.deepcopy(estado_oficial["pacotes_cronograma"])
+    mc_oficial_clone = copy.deepcopy(estado_oficial["monte_carlo"])
+    avanco_oficial_pct = float(estado_oficial["kpis_tempo_real"]["avanco_global_pct"])
+    dt_termino_bl = estado_oficial["resumo_executivo"].get("data_termino_prevista", "2023-10-15")
+
+    resultado_wi = simular_what_if_estocastico(
+        estruturas_clone=estruturas_clone,
+        pacotes_clone=pacotes_clone,
+        mc_inercial_oficial=mc_oficial_clone,
+        avanco_global_pct=avanco_oficial_pct,
+        mult_fundacao_pct=max(-40.0, min(60.0, payload.mult_fundacao_pct)),
+        mult_montagem_pct=max(-40.0, min(60.0, payload.mult_montagem_pct)),
+        mult_lancamento_pct=max(-40.0, min(60.0, payload.mult_lancamento_pct)),
+        fator_paralelismo=max(0.30, min(1.00, payload.fator_paralelismo)),
+        fator_clima_pct=max(-40.0, min(0.0, payload.fator_clima_pct)),
+        bloqueios=[b.model_dump() for b in payload.bloqueios],
+        custo_marginal_brl=max(0.0, payload.custo_marginal_brl),
+        prazo_construcao_planejado_dias=391.0,
+        data_termino_baseline_str=dt_termino_bl,
+        iteracoes=1000
+    )
+
+    # Descarte explícito dos clones voláteis
+    del estruturas_clone, pacotes_clone, mc_oficial_clone
+    return resultado_wi
 
 
 # Servir o Frontend (Cockpit do Gestor + App Mobile PWA Offline-First do Fiscal)

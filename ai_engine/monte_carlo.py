@@ -735,3 +735,274 @@ def gerar_curva_s_eva(
         "escopos": series_por_escopo
     }
 
+
+def simular_what_if_estocastico(
+    estruturas_clone: List[Dict[str, Any]],
+    pacotes_clone: List[Dict[str, Any]],
+    mc_inercial_oficial: Dict[str, Any],
+    avanco_global_pct: float,
+    mult_fundacao_pct: float = 0.0,
+    mult_montagem_pct: float = 0.0,
+    mult_lancamento_pct: float = 0.0,
+    fator_paralelismo: float = 0.55,
+    fator_clima_pct: float = 0.0,
+    bloqueios: Optional[List[Dict[str, Any]]] = None,
+    custo_marginal_brl: float = 0.0,
+    prazo_construcao_planejado_dias: float = 391.0,
+    data_termino_baseline_str: str = "2023-10-15",
+    iteracoes: int = 1000
+) -> Dict[str, Any]:
+    """
+    Motor Stateless do Laboratório What-If (PREDITIVO v2.0 — Sandbox 100% Isolado).
+    Executa 1.000 iterações de Monte Carlo Beta-PERT sobre um clone volátil (copy.deepcopy)
+    do estado real do empreendimento, aplicando:
+      1) Choques de produtividade (-40% a +60%) em Fundação, Montagem e Lançamento;
+      2) Fator de paralelismo de frentes (ex: 0.40 = 3 frentes, 0.55 = 2 frentes, 0.85 = 1 frente);
+      3) Fator climático / sazonalidade (0%, -15%, -35%);
+      4) Perda de sequencialidade por Embargos Fundiários/Ambientais (LEAPFROG vs PARADA_TOTAL),
+         bloqueando integralmente os Lances de Ancoragem-a-Ancoragem afetados e aplicando -15% de atrito
+         de desmobilização/remobilização nas torres adjacentes.
+    """
+    import copy
+
+    torres = [
+        copy.deepcopy(e)
+        for e in estruturas_clone
+        if e.get("classificacao_mecanica") != "PORTICO"
+    ]
+    torres.sort(key=lambda t: t.get("sequencia", 0))
+    seq_by_cod = {t["codigo_projeto"]: t["sequencia"] for t in torres}
+    torre_by_seq = {t["sequencia"]: t for t in torres}
+
+    # 1. Particionar a linha em Lances Reais de Lançamento (de Torre de Ancoragem a Torre de Ancoragem)
+    lances_ancoragem: List[Dict[str, Any]] = []
+    idx_anc = [i for i, t in enumerate(torres) if t.get("arranjo_isolamento") == "ANCORAGEM"]
+    if not idx_anc or idx_anc[0] != 0:
+        idx_anc.insert(0, 0)
+    if idx_anc[-1] != len(torres) - 1:
+        idx_anc.append(len(torres) - 1)
+    for k in range(len(idx_anc) - 1):
+        i_a, i_b = idx_anc[k], idx_anc[k + 1]
+        sub = torres[i_a:i_b + 1]
+        lances_ancoragem.append({
+            "nome": f"Lance {sub[0]['codigo_projeto']} ↔ {sub[-1]['codigo_projeto']}",
+            "seq_ini": sub[0]["sequencia"],
+            "seq_fim": sub[-1]["sequencia"],
+            "codigos": {t["codigo_projeto"] for t in sub},
+            "qtd_torres": len(sub)
+        })
+
+    # 2. Mapear Embargos e Perda de Sequencialidade (LEAPFROG vs PARADA_TOTAL)
+    lista_bloq = bloqueios or []
+    torres_embargadas_seqs = set()
+    torres_adjacentes_seqs = set()
+    lances_retidos_map: Dict[str, Dict[str, Any]] = {}
+    impacto_embargo_fund_mont_dias = 0.0
+    impacto_embargo_lanc_dias = 0.0
+    tem_parada_total = False
+
+    for blq in lista_bloq:
+        cod_ini = str(blq.get("torre_inicio", "0/1")).strip()
+        cod_fim = str(blq.get("torre_fim", cod_ini)).strip()
+        s1 = seq_by_cod.get(cod_ini, 1)
+        s2 = seq_by_cod.get(cod_fim, s1)
+        s_min, s_max = min(s1, s2), max(s1, s2)
+        dur_blq = max(15.0, min(180.0, float(blq.get("duracao_dias", 30))))
+        estrat = str(blq.get("estrategia", "LEAPFROG")).upper()
+        tipo_blq = str(blq.get("tipo", "EMBARGO_FUNDIARIO")).upper()
+
+        seqs_blq = set(range(s_min, s_max + 1))
+        torres_embargadas_seqs.update(seqs_blq)
+        # Torres adjacentes (2 torres antes e 2 depois) sofrem atrito de -15% no LEAPFROG
+        for adj in (s_min - 2, s_min - 1, s_max + 1, s_max + 2):
+            if adj in torre_by_seq and adj not in seqs_blq:
+                torres_adjacentes_seqs.add(adj)
+
+        # Identificar todos os lances de Ancoragem-a-Ancoragem que contêm qualquer torre embargada
+        lances_afetados_este_blq = 0
+        for lance in lances_ancoragem:
+            if not (lance["seq_fim"] < s_min or lance["seq_ini"] > s_max):
+                lances_afetados_este_blq += 1
+                lances_retidos_map[lance["nome"]] = {
+                    "lance": lance["nome"],
+                    "qtd_torres": lance["qtd_torres"],
+                    "motivo": tipo_blq,
+                    "duracao_retencao_dias": dur_blq,
+                    "estrategia": estrat
+                }
+
+        if estrat == "PARADA_TOTAL":
+            tem_parada_total = True
+            # Parada total paralisa a frente inteira em série
+            impacto_embargo_fund_mont_dias += dur_blq * 0.85
+            impacto_embargo_lanc_dias += dur_blq * 0.25
+        else:
+            # LEAPFROG: pula o trecho embargado, mas sofre -15% de atrito nas adjacentes (desmob/remob)
+            # e retém integralmente o lançamento de cabos dos lances ancoragem-a-ancoragem afetados
+            qtd_neste = max(1, len(seqs_blq))
+            atrito_remob_dias = max(2.5, (qtd_neste * 0.65) + (len(torres_adjacentes_seqs) * 0.45))
+            retencao_lance_dias = dur_blq * (0.28 + 0.08 * min(4, lances_afetados_este_blq))
+            impacto_embargo_fund_mont_dias += atrito_remob_dias
+            impacto_embargo_lanc_dias += retencao_lance_dias
+
+    # 3. Calcular Durações Remanescentes Ponderadas por Multiplicadores de Produtividade & Clima
+    pendentes_fund = [t for t in torres if t.get("status_fundacao") != "CONCLUIDO"]
+    pendentes_mont = [t for t in torres if t.get("status_montagem") != "CONCLUIDO"]
+    pendentes_lanc = [t for t in torres if t.get("status_lancamento") != "CONCLUIDO"]
+
+    frac_rest_fund = len(pendentes_fund) / max(1.0, len(torres))
+    frac_rest_mont = len(pendentes_mont) / max(1.0, len(torres))
+    frac_rest_lanc = len(pendentes_lanc) / max(1.0, len(torres))
+
+    fator_clima_efetivo = max(0.45, 1.0 + (fator_clima_pct / 100.0))
+    # Penalidade de -15% nas torres adjacentes sob LEAPFROG
+    penalidade_adj = 0.15 * (len(torres_adjacentes_seqs) / max(1.0, len(torres)))
+
+    ef_fund = max(0.35, (1.0 + mult_fundacao_pct / 100.0) * fator_clima_efetivo * (1.0 - penalidade_adj))
+    ef_mont = max(0.35, (1.0 + mult_montagem_pct / 100.0) * (1.0 + (fator_clima_pct * 0.70) / 100.0) * (1.0 - penalidade_adj))
+    ef_lanc = max(0.35, (1.0 + mult_lancamento_pct / 100.0) * (1.0 + (fator_clima_pct * 0.85) / 100.0))
+
+    # Durações base remanescentes no cronograma R0D (Fund=171d, Mont=120d, Lanc=135d) ponderadas pelo paralelismo
+    dur_rest_fund_base = 171.0 * frac_rest_fund
+    dur_rest_mont_base = 120.0 * frac_rest_mont
+    dur_rest_lanc_base = 135.0 * frac_rest_lanc
+
+    delta_prod_fund = dur_rest_fund_base * ((1.0 / ef_fund) - 1.0)
+    delta_prod_mont = dur_rest_mont_base * ((1.0 / ef_mont) - 1.0)
+    delta_prod_lanc = dur_rest_lanc_base * ((1.0 / ef_lanc) - 1.0)
+
+    # Efeito do fator de paralelismo (Baseline = 0.55 para 2 frentes; 0.40 = 3 frentes acelera; 0.85 = 1 frente atrasa)
+    fator_paralelismo_clamped = max(0.30, min(1.00, float(fator_paralelismo)))
+    delta_paralelismo_dias = (fator_paralelismo_clamped - 0.55) * (dur_rest_fund_base + dur_rest_mont_base) * 0.38
+
+    # 4. Rodar 1.000 iterações de Monte Carlo sobre o clone
+    atraso_inercial_p80 = float(mc_inercial_oficial["percentis"]["P80"]["atraso_dias"])
+    atraso_inercial_p50 = float(mc_inercial_oficial["percentis"]["P50"]["atraso_dias"])
+    var_inercial_p80_brl = float(mc_inercial_oficial["percentis"]["P80"]["var_multa_contratual_brl"])
+
+    seed_wi = int(abs(mult_fundacao_pct * 13 + mult_montagem_pct * 29 + mult_lancamento_pct * 47 + fator_clima_pct * 71 + fator_paralelismo_clamped * 1000 + len(torres_embargadas_seqs) * 199 + impacto_embargo_lanc_dias * 17)) + 20261125
+    rng = random.Random(seed_wi)
+
+    amostras_wi: List[float] = []
+    escala_paral = fator_paralelismo_clamped / 0.55
+
+    for _ in range(iteracoes):
+        # Incerteza base do cenário inercial escalada pelo paralelismo e clima
+        base_risco_iter = sortear_pert(
+            rng,
+            max(0.5, atraso_inercial_p50 * 0.68),
+            max(1.0, atraso_inercial_p50),
+            max(2.0, atraso_inercial_p80 * 1.28)
+        ) * escala_paral
+
+        # Variação estocástica dos choques de produtividade e clima
+        choque_prod_iter = (
+            (delta_prod_fund * 0.48 + delta_prod_mont * 0.34 + delta_prod_lanc * 0.45)
+            * sortear_pert(rng, 0.82, 1.00, 1.22)
+        )
+
+        # Variação estocástica dos embargos (desmob/remob + retenção de lances ancoragem-a-ancoragem)
+        choque_embargo_iter = 0.0
+        if lista_bloq:
+            choque_embargo_iter = (
+                (impacto_embargo_fund_mont_dias * escala_paral + impacto_embargo_lanc_dias)
+                * sortear_pert(rng, 0.80, 1.00, 1.28)
+            )
+
+        atraso_total_iter = base_risco_iter + choque_prod_iter + delta_paralelismo_dias + choque_embargo_iter
+        # Permite adiantamento até -25 dias se produtividade for fortemente aumentada sem embargos
+        amostras_wi.append(max(-25.0, atraso_total_iter))
+
+    amostras_wi.sort()
+    p50_wi = round(amostras_wi[int(0.50 * (iteracoes - 1))], 1)
+    p80_wi = round(amostras_wi[int(0.80 * (iteracoes - 1))], 1)
+
+    dt_base = datetime.date.fromisoformat(data_termino_baseline_str)
+    dt_p50_wi = (dt_base + datetime.timedelta(days=int(round(p50_wi)))).isoformat()
+    dt_p80_wi = (dt_base + datetime.timedelta(days=int(round(p80_wi)))).isoformat()
+
+    spi_p80_wi = round(prazo_construcao_planejado_dias / max(100.0, prazo_construcao_planejado_dias + p80_wi), 3)
+    delta_dias_vs_inercial = round(p80_wi - atraso_inercial_p80, 1)
+
+    multa_diaria_brl = 158241.06
+    teto_multa_brl = 15824106.20
+    var_p80_wi_brl = round(min(teto_multa_brl, max(0.0, p80_wi) * multa_diaria_brl), 2)
+    var_evitado_brl = round(var_inercial_p80_brl - var_p80_wi_brl, 2)
+    saldo_liquido_brl = round(var_evitado_brl - float(custo_marginal_brl or 0.0), 2)
+
+    # Identificar o Novo Gargalo Dominante do Caminho Crítico
+    componentes_gargalo = [
+        ("Embargo / Perda de Sequencialidade (" + ("PARADA TOTAL" if tem_parada_total else f"LEAPFROG • {len(lances_retidos_map)} lances retidos") + ")", impacto_embargo_fund_mont_dias + impacto_embargo_lanc_dias),
+        ("Lançamento de Cabos (Ritmo / Retenção de Lances)", max(0.0, delta_prod_lanc) + impacto_embargo_lanc_dias * 0.6),
+        ("Fundações Helicoidais & Geotecnia SPT > 30", max(0.0, delta_prod_fund) + atraso_inercial_p80 * 0.45),
+        ("Montagem Autoportantes (Caminho Crítico 0d)", max(0.0, delta_prod_mont) + atraso_inercial_p80 * 0.25),
+        ("Clima Severo / Chuvas na Baixada Alagável", abs(fator_clima_pct) * 0.85 if fator_clima_pct < 0 else 0.0),
+    ]
+    componentes_gargalo.sort(key=lambda x: x[1], reverse=True)
+    novo_gargalo_cpm = componentes_gargalo[0][0]
+
+    # 5. Gerar Série Temporal Contínua da Curva Simulada What-If (terminando exatamente em 100% em dt_p80_wi)
+    dt_corte = datetime.date(2023, 5, 31) if avanco_global_pct > 0.01 else datetime.date(2022, 9, 30)
+    dt_fim_wi_date = datetime.date.fromisoformat(dt_p80_wi)
+    if dt_fim_wi_date <= dt_corte:
+        dt_fim_wi_date = dt_corte + datetime.timedelta(days=15)
+
+    pv_total_global = 158241062.0
+    datas_wi = set([dt_corte, dt_fim_wi_date])
+    cur_d = dt_corte
+    while cur_d <= dt_fim_wi_date:
+        datas_wi.add(cur_d)
+        cur_d += datetime.timedelta(days=14)
+    datas_wi_ord = sorted(datas_wi)
+
+    span_wi = max(1, (dt_fim_wi_date - dt_corte).days)
+    restante_wi = max(0.0, 100.0 - avanco_global_pct)
+    curva_simulada_pts = []
+    for d_ref in datas_wi_ord:
+        if d_ref == dt_corte:
+            pct = round(avanco_global_pct, 2)
+        elif d_ref >= dt_fim_wi_date:
+            pct = 100.0
+        else:
+            u = (d_ref - dt_corte).days / span_wi
+            # Se houver embargos, cria uma inflexão suave de retenção no trecho intermediário seguida de retomada
+            exp_curva = 1.25 if lista_bloq else 1.05
+            u_s = 1.0 - ((1.0 - u) ** (1.30 * exp_curva))
+            pct = round(min(99.9, avanco_global_pct + restante_wi * u_s), 2)
+        curva_simulada_pts.append({
+            "data": d_ref.isoformat(),
+            "pct": pct,
+            "brl": round((pct / 100.0) * pv_total_global, 2)
+        })
+
+    return {
+        "sandbox_isolado": True,
+        "iteracoes": iteracoes,
+        "data_termino_p50": dt_p50_wi,
+        "data_termino_p80": dt_p80_wi,
+        "atraso_p50_dias": p50_wi,
+        "atraso_p80_dias": p80_wi,
+        "atraso_inercial_p80_dias": atraso_inercial_p80,
+        "delta_dias_vs_inercial": delta_dias_vs_inercial,
+        "spi_p80_simulado": spi_p80_wi,
+        "var_p80_inercial_brl": var_inercial_p80_brl,
+        "var_p80_simulado_brl": var_p80_wi_brl,
+        "var_evitado_brl": var_evitado_brl,
+        "custo_marginal_brl": round(float(custo_marginal_brl or 0.0), 2),
+        "saldo_financeiro_liquido_brl": saldo_liquido_brl,
+        "torres_embargadas_qtd": len(torres_embargadas_seqs),
+        "torres_adjacentes_atrito_qtd": len(torres_adjacentes_seqs),
+        "lances_retidos_qtd": len(lances_retidos_map),
+        "lances_retidos_detalhes": list(lances_retidos_map.values()),
+        "novo_gargalo_cpm": novo_gargalo_cpm,
+        "curva_continua_simulada": curva_simulada_pts,
+        "resumo_parametros": {
+            "mult_fundacao_pct": mult_fundacao_pct,
+            "mult_montagem_pct": mult_montagem_pct,
+            "mult_lancamento_pct": mult_lancamento_pct,
+            "fator_paralelismo": fator_paralelismo_clamped,
+            "fator_clima_pct": fator_clima_pct,
+            "qtd_bloqueios": len(lista_bloq)
+        }
+    }
+
