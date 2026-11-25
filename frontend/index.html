@@ -856,7 +856,12 @@
           </div>
 
           <div class="border-t border-slate-800 pt-3">
-            <h3 class="font-bold text-slate-300 uppercase text-[11px] mb-2">Histórico Versionado de Ordens de Batalha (VIGENTE × SUBSTITUÍDA)</h3>
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-bold text-slate-300 uppercase text-[11px]">Histórico Versionado de Ordens de Batalha (VIGENTE × SUBSTITUÍDA)</h3>
+              <button type="button" onclick="restaurarOB001()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold transition">
+                ↺ Restaurar OB-001 Original
+              </button>
+            </div>
             <div id="lista-historico-obs" class="space-y-2 max-h-44 overflow-y-auto pr-1"></div>
           </div>
         </div>
@@ -1733,6 +1738,13 @@
     }
 
     async function salvarRevisaoOrdemBatalha() {
+      const obAtual = (cockpitData && cockpitData.ordem_batalha_vigente && cockpitData.ordem_batalha_vigente.codigo_ordem) || 'OB-001';
+      const tituloNovo = document.getElementById('ob-rev-titulo').value;
+      const confirmado = window.confirm(
+        `⚠️ CONFIRMAÇÃO OFICIAL DE GOVERNANÇA:\n\nVocê está prestes a aprovar uma nova Ordem de Batalha oficial ("${tituloNovo}"), substituindo a ${obAtual} vigente na Aba 2.\n\n• Os dados reais de campo (Avanço %, EV, Torres, Curva Inercial) NÃO serão alterados.\n• A versão anterior (${obAtual}) ficará arquivada no histórico.\n\nDeseja prosseguir e gravar esta nova Ordem de Batalha?`
+      );
+      if (!confirmado) return;
+
       const eqF = parseInt(document.getElementById('ob-rev-eq-fund').value, 10) || 4;
       const eqM = parseInt(document.getElementById('ob-rev-eq-mont').value, 10) || 5;
       const eqL = parseInt(document.getElementById('ob-rev-eq-lanc').value, 10) || 2;
@@ -1758,6 +1770,19 @@
         const box = document.getElementById('ob-sim-preview');
         box.classList.remove('hidden');
         box.innerHTML = `✅ <b>${data.codigo_ordem} gravada com sucesso!</b> A Aba 2 (Ordem de Batalha) foi atualizada e a versão anterior arquivada como SUBSTITUÍDA.`;
+        await carregarCockpit();
+      }
+    }
+
+    async function restaurarOB001() {
+      const ok = window.confirm('Deseja restaurar a Ordem de Batalha original OB-001 (Baseline R0D) como VIGENTE e remover revisões posteriores de teste?');
+      if (!ok) return;
+      const res = await fetch('/api/ordem-batalha/restaurar-ob001', { method: 'POST' });
+      const data = await res.json();
+      if (data.sucesso) {
+        const box = document.getElementById('ob-sim-preview');
+        box.classList.remove('hidden');
+        box.innerHTML = '↺ <b>OB-001 Original restaurada como VIGENTE!</b> A Aba 2 voltou ao plano inicial da Baseline R0D.';
         await carregarCockpit();
       }
     }

@@ -1294,6 +1294,18 @@ def criar_revisao_ordem_batalha(payload: RevisaoOrdemBatalhaInput):
     return {"sucesso": True, "versao": nova_v, "codigo_ordem": novo_cod}
 
 
+@app.post("/api/ordem-batalha/restaurar-ob001")
+def restaurar_ordem_batalha_inicial():
+    """Restaura a Ordem de Batalha original OB-001 como VIGENTE (limpando revisões de teste posteriores)."""
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM revisoes_ordem_batalha WHERE versao > 1")
+    cur.execute("UPDATE revisoes_ordem_batalha SET status = 'VIGENTE' WHERE versao = 1")
+    conn.commit()
+    conn.close()
+    return {"sucesso": True, "codigo_ordem": "OB-001"}
+
+
 class GovernancaApontamentoInput(BaseModel):
     status_governanca: str  # HOMOLOGADO | RE_VISTORIA_SOLICITADA
     observacao_gestor: Optional[str] = ""
