@@ -16,6 +16,27 @@
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
     .leaflet-popup-content-wrapper { background: #0f172a; color: #f8fafc; border: 1px solid #334155; }
     .leaflet-popup-tip { background: #0f172a; }
+    .gantt-hatch-amber {
+      background-image: repeating-linear-gradient(45deg, rgba(245, 158, 11, 0.78), rgba(245, 158, 11, 0.78) 5px, rgba(245, 158, 11, 0.22) 5px, rgba(245, 158, 11, 0.22) 10px);
+      border: 1px dashed #f59e0b;
+    }
+    .gantt-hatch-red {
+      background-image: repeating-linear-gradient(45deg, rgba(239, 68, 68, 0.85), rgba(239, 68, 68, 0.85) 5px, rgba(239, 68, 68, 0.24) 5px, rgba(239, 68, 68, 0.24) 10px);
+      border: 1px dashed #ef4444;
+    }
+    .gantt-sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 20;
+      box-shadow: 4px 0 14px rgba(2, 6, 23, 0.8);
+    }
+    .gantt-sticky-corner {
+      position: sticky;
+      left: 0;
+      top: 0;
+      z-index: 40;
+      box-shadow: 4px 0 14px rgba(2, 6, 23, 0.85);
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -797,6 +818,79 @@
         </div>
       </div>
 
+      <!-- CRONOGRAMA EAP & GANTT EXECUTIVO COMPARATIVO (FASE 1 v2.1 — SOMENTE LEITURA) -->
+      <div class="glass rounded-xl p-5 space-y-4 border border-sky-500/35">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div>
+            <span class="text-xs font-bold text-sky-400 uppercase">Cronograma EAP Construtiva (32 Pacotes .mpp) • Comparativo Baseline × Real × Tendência</span>
+            <h2 class="text-lg font-bold text-white">📊 EAP &amp; Gantt Executivo Comparativo</h2>
+          </div>
+
+          <!-- ALTERNADOR DE VISUALIZAÇÃO: [ 📋 Tabela EAP | 📊 Gantt Executivo ] -->
+          <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-700 text-xs">
+            <button type="button" id="btn-gov-view-tabela" onclick="alternarVisaoEapGov('TABELA')" class="px-3.5 py-1.5 rounded-lg font-bold text-slate-300 hover:text-white transition">
+              📋 Tabela EAP
+            </button>
+            <button type="button" id="btn-gov-view-gantt" onclick="alternarVisaoEapGov('GANTT')" class="px-3.5 py-1.5 rounded-lg font-bold bg-sky-500 text-slate-950 shadow transition">
+              📊 Gantt Executivo
+            </button>
+          </div>
+        </div>
+
+        <!-- BARRA DE FERRAMENTAS RÁPIDA -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-950/75 p-3 rounded-xl border border-slate-800 text-xs">
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="flex items-center gap-2 cursor-pointer font-semibold text-rose-300 select-none">
+              <input type="checkbox" id="gantt-filtro-cpm" onchange="renderizarEapEGanttGov()" class="rounded bg-slate-900 border-rose-500/60 accent-rose-500 w-4 h-4 cursor-pointer" />
+              <span>Apenas Caminho Crítico (CPM 0d)</span>
+            </label>
+
+            <div id="gantt-controles-zoom" class="flex flex-wrap items-center gap-2">
+              <span class="text-slate-400 font-semibold">Zoom:</span>
+              <select id="gantt-zoom-select" onchange="renderizarGanttExecutivo()" class="bg-slate-900 border border-sky-500/50 rounded-lg px-2.5 py-1.5 text-sky-300 font-semibold text-xs">
+                <option value="FIT">Projeto Inteiro (Ajustar à Tela)</option>
+                <option value="MONTHLY">Mensal (Detalhado com Scroll Horizontal)</option>
+              </select>
+              <button type="button" onclick="toggleTodosAccordionsGantt(true)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold border border-slate-700">Expandir Tudo</button>
+              <button type="button" onclick="toggleTodosAccordionsGantt(false)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold border border-slate-700">Recolher Tudo</button>
+            </div>
+          </div>
+
+          <!-- LEGENDA COMPACTA DO GANTT -->
+          <div class="flex flex-wrap items-center gap-3 text-[11px]">
+            <span class="flex items-center gap-1.5 text-sky-300 font-semibold"><span class="w-4 h-1.5 bg-sky-400 inline-block rounded-sm"></span> Baseline (.mpp)</span>
+            <span class="flex items-center gap-1.5 text-emerald-300 font-semibold"><span class="w-4 h-2.5 bg-emerald-500 inline-block rounded-sm"></span> Real Executado</span>
+            <span class="flex items-center gap-1.5 text-amber-300 font-semibold"><span class="w-4 h-2.5 gantt-hatch-amber inline-block rounded-sm"></span> Saldo Projetado</span>
+            <span class="flex items-center gap-1.5 text-rose-300 font-semibold"><span class="w-4 h-2.5 gantt-hatch-red inline-block rounded-sm"></span> Atraso (+Xd)</span>
+            <span class="flex items-center gap-1.5 text-emerald-300 font-mono"><span class="w-0 h-3 border-l-2 border-dashed border-emerald-400 inline-block"></span> Corte</span>
+          </div>
+        </div>
+
+        <!-- VISÃO 1: GANTT EXECUTIVO COMPARATIVO (STICKY HEADER + STICKY LEFT COLUMN + ACCORDION) -->
+        <div id="gov-eap-gantt-wrapper" class="rounded-xl border border-slate-800 bg-slate-950/90 overflow-auto max-h-[580px] relative">
+          <div id="gov-gantt-canvas" class="min-w-full"></div>
+        </div>
+
+        <!-- VISÃO 2: TABELA EAP (32 PACOTES) -->
+        <div id="gov-eap-tabela-wrapper" class="hidden overflow-x-auto max-h-[540px] overflow-y-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="sticky top-0 bg-slate-950 z-10">
+              <tr class="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                <th class="py-2.5 px-2.5">ID</th>
+                <th class="py-2.5 px-2.5">Pacote EAP</th>
+                <th class="py-2.5 px-2.5">Folga CPM</th>
+                <th class="py-2.5 px-2.5">Início BL</th>
+                <th class="py-2.5 px-2.5">Fim BL</th>
+                <th class="py-2.5 px-2.5">Término Est.</th>
+                <th class="py-2.5 px-2.5">Desvio</th>
+                <th class="py-2.5 px-2.5">Avanço (%)</th>
+              </tr>
+            </thead>
+            <tbody id="gov-eap-tabela-body" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- EDITOR ESTRATÉGICO DA ORDEM DE BATALHA (OB-001 -> OB-002...) + REVISÃO DE BASELINE -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <!-- EDITOR DA ORDEM DE BATALHA -->
@@ -1038,6 +1132,7 @@
       renderizarOrdens();
       renderizarMonteCarloVaR();
       renderizarAuditoriaGovernanca();
+      renderizarEapEGanttGov();
     }
 
     function renderizarKPIs() {
@@ -2306,6 +2401,376 @@
       document.getElementById('rev-motivo').value =
         `Cenário What-If promovido pelo Gestor: Fund=${p.mult_fundacao_pct}%, Mont=${p.mult_montagem_pct}%, Lanc=${p.mult_lancamento_pct}%, Paralelismo=${p.fator_paralelismo}, Clima=${p.fator_clima_pct}%, Embargos=${p.bloqueios.length} (${wi.lances_retidos_qtd} lances retidos). Novo Gargalo: ${wi.novo_gargalo_cpm}. Saldo Líquido: ${formatBRL(wi.saldo_financeiro_liquido_brl)}.`;
       switchTab('tab-governanca');
+    }
+
+    // =========================================================================
+    // FASE 1 v2.1 — GANTT EXECUTIVO COMPARATIVO (SOMENTE LEITURA SOBRE EAP)
+    // =========================================================================
+    window.ganttGovState = {
+      visao: 'GANTT',
+      gruposAbertos: { CIVIL: true, MONTAGEM: true, LANCAMENTO: true }
+    };
+
+    function alternarVisaoEapGov(visao) {
+      window.ganttGovState.visao = visao;
+      const btnTab = document.getElementById('btn-gov-view-tabela');
+      const btnGantt = document.getElementById('btn-gov-view-gantt');
+      const wrapTab = document.getElementById('gov-eap-tabela-wrapper');
+      const wrapGantt = document.getElementById('gov-eap-gantt-wrapper');
+      const ctrlZoom = document.getElementById('gantt-controles-zoom');
+
+      if (visao === 'GANTT') {
+        btnGantt.className = 'px-3.5 py-1.5 rounded-lg font-bold bg-sky-500 text-slate-950 shadow transition';
+        btnTab.className = 'px-3.5 py-1.5 rounded-lg font-bold text-slate-300 hover:text-white transition';
+        wrapGantt.classList.remove('hidden');
+        wrapTab.classList.add('hidden');
+        if (ctrlZoom) ctrlZoom.classList.remove('hidden');
+      } else {
+        btnTab.className = 'px-3.5 py-1.5 rounded-lg font-bold bg-sky-500 text-slate-950 shadow transition';
+        btnGantt.className = 'px-3.5 py-1.5 rounded-lg font-bold text-slate-300 hover:text-white transition';
+        wrapTab.classList.remove('hidden');
+        wrapGantt.classList.add('hidden');
+        if (ctrlZoom) ctrlZoom.classList.add('hidden');
+      }
+      renderizarEapEGanttGov();
+    }
+
+    function toggleAccordionGantt(grupoKey) {
+      window.ganttGovState.gruposAbertos[grupoKey] = !window.ganttGovState.gruposAbertos[grupoKey];
+      renderizarGanttExecutivo();
+    }
+
+    function toggleTodosAccordionsGantt(abrir) {
+      window.ganttGovState.gruposAbertos = { CIVIL: abrir, MONTAGEM: abrir, LANCAMENTO: abrir };
+      renderizarGanttExecutivo();
+    }
+
+    function _parseIsoUTC(iso) {
+      if (!iso) return null;
+      return Date.parse(iso + 'T00:00:00Z');
+    }
+
+    function _addDaysUTC(ms, dias) {
+      return ms + Math.round(dias) * 86400000;
+    }
+
+    function _fmtIsoCurtaBR(ms) {
+      if (!ms) return '-';
+      const d = new Date(ms);
+      const dd = String(d.getUTCDate()).padStart(2, '0');
+      const mn = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][d.getUTCMonth()];
+      const yy = String(d.getUTCFullYear()).slice(2);
+      return `${dd}/${mn}/${yy}`;
+    }
+
+    function _enriquecerPacotesGantt() {
+      const pkgs = (cockpitData && cockpitData.pacotes_cronograma) ? cockpitData.pacotes_cronograma : [];
+      const dataCorteIso = (cockpitData && cockpitData.curva_s && cockpitData.curva_s.escopos && cockpitData.curva_s.escopos.GLOBAL && cockpitData.curva_s.escopos.GLOBAL.curva_continua)
+        ? cockpitData.curva_s.escopos.GLOBAL.curva_continua.data_corte
+        : '2023-06-15';
+      const atrasoP80 = (cockpitData && cockpitData.monte_carlo && cockpitData.monte_carlo.percentis && cockpitData.monte_carlo.percentis.P80)
+        ? Number(cockpitData.monte_carlo.percentis.P80.atraso_dias || 0)
+        : 16.7;
+      const corteMs = _parseIsoUTC(dataCorteIso);
+
+      // Enriquecimento somente-leitura (cria cópia leve de visualização sem mutar cockpitData)
+      const enriched = pkgs.map(p => {
+        const iniMs = _parseIsoUTC(p.data_inicio_planejada) || corteMs;
+        const fimBlMs = _parseIsoUTC(p.data_fim_planejada) || iniMs;
+        const avanco = Number(p.avanco_fisico_pct || 0);
+        const folga = Number(p.folga_total_dias ?? 0);
+        const durDias = Math.max(1, Number(p.duracao_dias || Math.round((fimBlMs - iniMs) / 86400000) || 1));
+
+        let fimTendMs = fimBlMs;
+        if (!p.eh_resumo_eap) {
+          if (avanco >= 99.9) {
+            fimTendMs = fimBlMs;
+          } else {
+            const fracRestante = Math.max(0.05, 1.0 - avanco / 100.0);
+            if (fimBlMs <= corteMs) {
+              // Pacote com fim BL já vencido antes da linha de corte e ainda incompleto
+              const remDias = Math.max(8, Math.min(Math.round(durDias * fracRestante), Math.max(12, Math.round(atrasoP80 * 1.15))));
+              fimTendMs = _addDaysUTC(corteMs, remDias);
+            } else {
+              // Pacote futuro ou em curso antes do fim BL
+              if (folga <= 0) {
+                const desloc = Math.round(atrasoP80 * (0.70 + 0.30 * fracRestante));
+                fimTendMs = _addDaysUTC(fimBlMs, desloc);
+              } else if (folga <= 5) {
+                const desloc = Math.max(0, Math.round(atrasoP80 - folga));
+                fimTendMs = _addDaysUTC(fimBlMs, desloc);
+              } else {
+                const desloc = Math.max(0, Math.round(atrasoP80 - folga));
+                fimTendMs = _addDaysUTC(fimBlMs, desloc);
+              }
+            }
+          }
+        }
+        const deslocDias = Math.max(0, Math.round((fimTendMs - fimBlMs) / 86400000));
+        return { ...p, _iniMs: iniMs, _fimBlMs: fimBlMs, _fimTendMs: fimTendMs, _deslocDias: deslocDias, _avanco: avanco, _folga: folga };
+      });
+
+      // Ajustar barras de resumo EAP pelo máximo dos filhos
+      const maxFimRange = (uidMin, uidMax) => {
+        const filhos = enriched.filter(x => !x.eh_resumo_eap && x.uid_ms_project >= uidMin && x.uid_ms_project <= uidMax);
+        if (!filhos.length) return null;
+        const maxTend = Math.max(...filhos.map(f => f._fimTendMs));
+        const mediaAv = filhos.reduce((acc, f) => acc + f._avanco, 0) / filhos.length;
+        return { maxTend, mediaAv };
+      };
+      const mapRes = { 62: [63, 74], 75: [76, 81], 82: [83, 89], 90: [91, 92], 61: [63, 92] };
+      enriched.forEach(p => {
+        if (p.eh_resumo_eap && mapRes[p.uid_ms_project]) {
+          const [a, b] = mapRes[p.uid_ms_project];
+          const r = maxFimRange(a, b);
+          if (r) {
+            p._fimTendMs = Math.max(p._fimBlMs, r.maxTend);
+            p._deslocDias = Math.max(0, Math.round((p._fimTendMs - p._fimBlMs) / 86400000));
+            if (p._avanco <= 0) p._avanco = r.mediaAv;
+          }
+        }
+      });
+
+      return { enriched, dataCorteIso, corteMs };
+    }
+
+    function _badgeFolgaCpmHtml(p) {
+      if (p.eh_resumo_eap) {
+        return `<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 font-mono text-[10px] whitespace-nowrap">Resumo</span>`;
+      }
+      const f = p._folga;
+      if (f <= 0) {
+        return `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/50 font-bold text-[10px] whitespace-nowrap">0d 🔴</span>`;
+      }
+      if (f <= 5) {
+        return `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/50 font-bold text-[10px] whitespace-nowrap">${f}d 🟡</span>`;
+      }
+      return `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-semibold text-[10px] whitespace-nowrap">Folga ${f}d 🟢</span>`;
+    }
+
+    function renderizarEapEGanttGov() {
+      if (!cockpitData || !cockpitData.pacotes_cronograma) return;
+      renderizarGanttExecutivo();
+      renderizarTabelaEapGov();
+    }
+
+    function renderizarTabelaEapGov() {
+      const tbody = document.getElementById('gov-eap-tabela-body');
+      if (!tbody) return;
+      const somenteCpm = Boolean((document.getElementById('gantt-filtro-cpm') || {}).checked);
+      const { enriched } = _enriquecerPacotesGantt();
+      const filtrados = somenteCpm ? enriched.filter(p => p.eh_resumo_eap || p._folga <= 0) : enriched;
+
+      tbody.innerHTML = filtrados.map(p => `
+        <tr class="${p.eh_resumo_eap ? 'bg-slate-800/75 border-l-4 border-sky-400' : 'hover:bg-slate-800/40'}">
+          <td class="py-2 px-2.5 font-mono font-bold text-sky-300">${p.uid_ms_project}</td>
+          <td class="py-2 px-2.5 ${p.eh_resumo_eap ? 'font-extrabold text-amber-200' : 'font-semibold text-white'}">${p.nome_pacote}</td>
+          <td class="py-2 px-2.5">${_badgeFolgaCpmHtml(p)}</td>
+          <td class="py-2 px-2.5 font-mono text-slate-300">${_fmtIsoCurtaBR(p._iniMs)}</td>
+          <td class="py-2 px-2.5 font-mono text-sky-300">${_fmtIsoCurtaBR(p._fimBlMs)}</td>
+          <td class="py-2 px-2.5 font-mono ${p._deslocDias > 0 ? 'text-rose-300 font-bold' : 'text-emerald-300'}">${_fmtIsoCurtaBR(p._fimTendMs)}</td>
+          <td class="py-2 px-2.5 font-mono font-bold ${p._deslocDias > 0 ? 'text-rose-400' : 'text-emerald-400'}">${p._deslocDias > 0 ? '+' + p._deslocDias + 'd' : 'No Prazo'}</td>
+          <td class="py-2 px-2.5 font-mono font-bold text-white">${p._avanco.toFixed(1)}%</td>
+        </tr>`).join('');
+    }
+
+    function renderizarGanttExecutivo() {
+      const canvas = document.getElementById('gov-gantt-canvas');
+      if (!canvas) return;
+      const somenteCpm = Boolean((document.getElementById('gantt-filtro-cpm') || {}).checked);
+      const zoom = (document.getElementById('gantt-zoom-select') || {}).value || 'FIT';
+      const { enriched, corteMs } = _enriquecerPacotesGantt();
+      if (!enriched.length) {
+        canvas.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">Nenhum pacote EAP carregado.</div>';
+        return;
+      }
+
+      // Intervalo temporal global (Set/2022 até max(fim_tendencia) + 18 dias de margem)
+      const minMs = Date.parse('2022-09-01T00:00:00Z');
+      const maxTendMs = Math.max(...enriched.map(p => Math.max(p._fimBlMs, p._fimTendMs)));
+      const maxDateObj = new Date(_addDaysUTC(maxTendMs, 22));
+      const maxMs = Date.UTC(maxDateObj.getUTCFullYear(), maxDateObj.getUTCMonth() + 1, 1);
+      const spanMs = Math.max(1, maxMs - minMs);
+      const pctX = (ms) => Math.max(0, Math.min(100, ((ms - minMs) / spanMs) * 100));
+      const cortePct = pctX(corteMs);
+
+      // Meses da régua temporal (Meses/Anos)
+      const meses = [];
+      let cur = new Date(minMs);
+      const nomesMes = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+      while (cur.getTime() < maxMs) {
+        const mStart = cur.getTime();
+        const next = new Date(Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() + 1, 1));
+        const mEnd = Math.min(next.getTime(), maxMs);
+        meses.push({
+          label: `${nomesMes[cur.getUTCMonth()]}/${String(cur.getUTCFullYear()).slice(2)}`,
+          leftPct: pctX(mStart),
+          widthPct: pctX(mEnd) - pctX(mStart)
+        });
+        cur = next;
+      }
+
+      const timelineMinWidthStyle = zoom === 'MONTHLY'
+        ? `min-width: ${Math.max(1500, meses.length * 115)}px;`
+        : 'min-width: 620px; width: 100%;';
+
+      // Agrupamento nos 3 Macro-Resumos (CIVIL, MONTAGEM, LANÇAMENTO) + Projeto Global (uid 61)
+      const macroGlobal = enriched.find(p => p.uid_ms_project === 61);
+      const grupos = [
+        {
+          key: 'CIVIL',
+          titulo: 'CIVIL (Fundações, Faixa, Acessos & Solo)',
+          resumo: enriched.find(p => p.uid_ms_project === 62),
+          itens: enriched.filter(p => !p.eh_resumo_eap && p.uid_ms_project >= 63 && p.uid_ms_project <= 74)
+        },
+        {
+          key: 'MONTAGEM',
+          titulo: 'MONTAGEM (Autoportantes & Estaiadas GNEL)',
+          resumo: enriched.find(p => p.uid_ms_project === 75),
+          itens: enriched.filter(p => !p.eh_resumo_eap && p.uid_ms_project >= 76 && p.uid_ms_project <= 81)
+        },
+        {
+          key: 'LANCAMENTO',
+          titulo: 'LANÇAMENTO (Cabos, Travessias & Comissionamento)',
+          resumo: enriched.find(p => p.uid_ms_project === 82),
+          itens: enriched.filter(p => p.uid_ms_project >= 83 && p.uid_ms_project <= 92 && !p.eh_resumo_eap)
+        }
+      ];
+
+      const gridLinesHtml = meses.map(m =>
+        `<div class="absolute top-0 bottom-0 border-l border-slate-800/70 pointer-events-none" style="left:${m.leftPct.toFixed(3)}%"></div>`
+      ).join('');
+
+      const cutlineHtml = `<div class="absolute top-0 bottom-0 border-l-2 border-dashed border-emerald-400/90 pointer-events-none z-10" style="left:${cortePct.toFixed(3)}%"></div>`;
+
+      function renderBarRow(p, isSummary = false) {
+        const blLeft = pctX(p._iniMs);
+        const blRight = pctX(p._fimBlMs);
+        const blW = Math.max(0.6, blRight - blLeft);
+
+        const tendRight = pctX(p._fimTendMs);
+        // Parcela sólida verde: avanço executado até a linha de corte (ou até fim BL se 100%)
+        const refFimExecMs = p._avanco >= 99.9 ? p._fimBlMs : Math.min(p._fimBlMs, corteMs);
+        const greenRightMs = p._iniMs + Math.max(0, refFimExecMs - p._iniMs) * (Math.min(100, p._avanco) / 100.0);
+        const greenLeft = blLeft;
+        const greenRight = p._avanco > 0 ? Math.max(greenLeft + 0.4, pctX(greenRightMs)) : greenLeft;
+        const greenW = p._avanco > 0 ? Math.max(0.4, greenRight - greenLeft) : 0;
+
+        // Parcela hachurada (saldo projetado até fim_tendencia)
+        const remLeft = p._avanco > 0 ? greenRight : blLeft;
+        const remW = p._avanco >= 99.9 ? 0 : Math.max(0.5, tendRight - remLeft);
+        const isAtraso = p._deslocDias > 0;
+        const hatchClass = isAtraso ? 'gantt-hatch-red' : 'gantt-hatch-amber';
+
+        const tooltip = `${p.uid_ms_project} — ${p.nome_pacote}\n` +
+          `Baseline: ${_fmtIsoCurtaBR(p._iniMs)} → ${_fmtIsoCurtaBR(p._fimBlMs)} (${p.duracao_dias}d)\n` +
+          `Realizado: ${p._avanco.toFixed(1)}% | Término Projetado: ${_fmtIsoCurtaBR(p._fimTendMs)}\n` +
+          `Desvio vs Baseline: ${isAtraso ? '+' + p._deslocDias + ' dias' : 'No Prazo'} | Folga CPM: ${p._folga}d`;
+
+        return `
+          <div class="flex border-b border-slate-800/75 ${isSummary ? 'bg-slate-900/90' : 'hover:bg-slate-900/50'} transition-colors" title="${tooltip.replace(/"/g, '&quot;')}">
+            <!-- STICKY LEFT COLUMN -->
+            <div class="gantt-sticky-col w-[340px] min-w-[340px] max-w-[340px] px-3 py-2 flex items-center justify-between gap-2 border-r border-slate-800 ${isSummary ? 'bg-slate-900' : 'bg-slate-950'}">
+              <div class="min-w-0 flex items-center gap-2">
+                <span class="font-mono text-[10px] font-bold ${isSummary ? 'text-amber-300' : 'text-sky-400'} shrink-0 w-6">${p.uid_ms_project}</span>
+                <span class="truncate text-[11px] ${isSummary ? 'font-extrabold text-amber-200' : 'font-medium text-slate-200'}">${p.nome_pacote}</span>
+              </div>
+              <div class="shrink-0">${_badgeFolgaCpmHtml(p)}</div>
+            </div>
+
+            <!-- TIMELINE BARS (DUPLAS) -->
+            <div class="relative flex-1 h-11 flex flex-col justify-center" style="${timelineMinWidthStyle}">
+              ${gridLinesHtml}
+              ${cutlineHtml}
+
+              <!-- Barra Superior Fina: Baseline Azul (#38bdf8) -->
+              <div class="absolute h-[5px] rounded-full bg-sky-400/90 shadow-sm" style="top: 8px; left:${blLeft.toFixed(3)}%; width:${blW.toFixed(3)}%;"></div>
+
+              <!-- Barra Inferior Espessa: Verde Executado (#10b981) -->
+              ${greenW > 0 ? `<div class="absolute h-[12px] rounded-l-sm ${remW === 0 ? 'rounded-r-sm' : ''} bg-emerald-500 shadow" style="top: 18px; left:${greenLeft.toFixed(3)}%; width:${greenW.toFixed(3)}%;"></div>` : ''}
+
+              <!-- Barra Inferior Espessa: Saldo Projetado Hachurado (Âmbar/Vermelho) -->
+              ${remW > 0 ? `<div class="absolute h-[12px] ${greenW === 0 ? 'rounded-l-sm' : ''} rounded-r-sm ${hatchClass}" style="top: 18px; left:${remLeft.toFixed(3)}%; width:${remW.toFixed(3)}%;"></div>` : ''}
+
+              <!-- Selo +Xd quando ultrapassa a Baseline -->
+              ${isAtraso ? `<span class="absolute text-[9.5px] font-mono font-extrabold text-rose-300 bg-rose-950/90 border border-rose-500/50 px-1 rounded leading-tight whitespace-nowrap z-10" style="top: 17px; left:calc(${Math.min(94, tendRight).toFixed(3)}% + 4px);">+${p._deslocDias}d</span>` : ''}
+            </div>
+          </div>`;
+      }
+
+      // Cabeçalho Sticky (Régua Temporal Meses/Anos + Selo da Data de Corte)
+      const headerHtml = `
+        <div class="flex sticky top-0 z-30 border-b border-slate-700 bg-slate-950">
+          <div class="gantt-sticky-corner w-[340px] min-w-[340px] max-w-[340px] px-3 py-2.5 border-r border-slate-700 bg-slate-950 flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-white uppercase tracking-wider">ID • Pacote EAP (.mpp)</span>
+            <span class="text-[10px] font-bold text-slate-400 uppercase">Folga CPM</span>
+          </div>
+          <div class="relative flex-1 h-11 bg-slate-950/95" style="${timelineMinWidthStyle}">
+            ${meses.map(m => `
+              <div class="absolute top-0 bottom-0 border-l border-slate-800 px-1.5 flex items-end pb-1.5 text-[10px] font-mono font-bold text-slate-400 overflow-hidden whitespace-nowrap" style="left:${m.leftPct.toFixed(3)}%; width:${m.widthPct.toFixed(3)}%;">
+                ${m.label}
+              </div>`).join('')}
+            <div class="absolute top-0 bottom-0 border-l-2 border-dashed border-emerald-400 z-20" style="left:${cortePct.toFixed(3)}%">
+              <span class="absolute top-0.5 -translate-x-1/2 px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-400 text-emerald-300 font-mono font-bold text-[9px] whitespace-nowrap shadow">
+                Corte: ${_fmtIsoCurtaBR(corteMs)}
+              </span>
+            </div>
+          </div>
+        </div>`;
+
+      // Corpo com Macro Global + 3 Accordions Retráteis (CIVIL, MONTAGEM, LANÇAMENTO)
+      let bodyHtml = '';
+      if (macroGlobal) {
+        bodyHtml += renderBarRow(macroGlobal, true);
+      }
+
+      grupos.forEach(g => {
+        const itensVisiveis = somenteCpm ? g.itens.filter(p => p._folga <= 0) : g.itens;
+        const aberto = Boolean(window.ganttGovState.gruposAbertos[g.key]);
+        const qtdCrit = g.itens.filter(p => p._folga <= 0).length;
+        const res = g.resumo;
+        const resBlLeft = res ? pctX(res._iniMs) : 0;
+        const resBlW = res ? Math.max(1, pctX(res._fimBlMs) - resBlLeft) : 0;
+        const resTendRight = res ? pctX(res._fimTendMs) : 0;
+
+        bodyHtml += `
+          <div onclick="toggleAccordionGantt('${g.key}')" class="flex border-b border-slate-700/80 bg-slate-900/95 hover:bg-slate-800/90 cursor-pointer select-none">
+            <div class="gantt-sticky-col w-[340px] min-w-[340px] max-w-[340px] px-3 py-2 flex items-center justify-between gap-2 border-r border-slate-700 bg-slate-900">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-sky-400 font-bold text-xs w-3">${aberto ? '▼' : '▶'}</span>
+                <span class="font-extrabold text-[11px] text-white uppercase tracking-wide truncate">${g.titulo}</span>
+              </div>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono text-[10px] shrink-0">
+                ${itensVisiveis.length} itens • ${qtdCrit} CPM
+              </span>
+            </div>
+            <div class="relative flex-1 h-9 flex items-center" style="${timelineMinWidthStyle}">
+              ${gridLinesHtml}
+              ${cutlineHtml}
+              ${res ? `
+                <div class="absolute h-[5px] rounded-full bg-sky-400/70" style="top: 10px; left:${resBlLeft.toFixed(3)}%; width:${resBlW.toFixed(3)}%;"></div>
+                <div class="absolute h-[6px] rounded-full ${res._deslocDias > 0 ? 'bg-rose-500/80' : 'bg-emerald-500/80'}" style="top: 19px; left:${resBlLeft.toFixed(3)}%; width:${Math.max(1, resTendRight - resBlLeft).toFixed(3)}%;"></div>
+                ${res._deslocDias > 0 ? `<span class="absolute text-[9px] font-mono font-bold text-rose-300" style="top: 16px; left:calc(${Math.min(94, resTendRight).toFixed(3)}% + 4px);">+${res._deslocDias}d</span>` : ''}
+              ` : ''}
+            </div>
+          </div>`;
+
+        if (aberto) {
+          if (itensVisiveis.length === 0) {
+            bodyHtml += `
+              <div class="flex border-b border-slate-800/60 bg-slate-950/60">
+                <div class="gantt-sticky-col w-[340px] min-w-[340px] px-8 py-2 text-[11px] text-slate-500 italic bg-slate-950 border-r border-slate-800">
+                  Nenhum pacote crítico (CPM 0d) neste grupo.
+                </div>
+                <div class="flex-1" style="${timelineMinWidthStyle}"></div>
+              </div>`;
+          } else {
+            bodyHtml += itensVisiveis.map(p => renderBarRow(p, false)).join('');
+          }
+        }
+      });
+
+      canvas.innerHTML = headerHtml + bodyHtml;
     }
 
     window.addEventListener('DOMContentLoaded', carregarCockpit);
