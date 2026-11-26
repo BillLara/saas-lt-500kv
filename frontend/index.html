@@ -2480,61 +2480,116 @@
 
     function _enriquecerPacotesGantt() {
       const pkgs = (cockpitData && cockpitData.pacotes_cronograma) ? cockpitData.pacotes_cronograma : [];
-      const dataCorteIso = (cockpitData && cockpitData.curva_s && cockpitData.curva_s.escopos && cockpitData.curva_s.escopos.GLOBAL && cockpitData.curva_s.escopos.GLOBAL.curva_continua)
-        ? cockpitData.curva_s.escopos.GLOBAL.curva_continua.data_corte
-        : '2023-06-15';
-      const corteMs = _parseIsoUTC(dataCorteIso);
+      const ccGlobal = (cockpitData && cockpitData.curva_s && cockpitData.curva_s.escopos && cockpitData.curva_s.escopos.GLOBAL && cockpitData.curva_s.escopos.GLOBAL.curva_continua)
+        ? cockpitData.curva_s.escopos.GLOBAL.curva_continua
+        : null;
+      const dataCorteIso = (ccGlobal && ccGlobal.data_corte) ? ccGlobal.data_corte : '2023-06-15';
+      const inercialP80Iso = (ccGlobal && ccGlobal.marcos_100pct && ccGlobal.marcos_100pct.inercial_p80)
+        ? ccGlobal.marcos_100pct.inercial_p80
+        : ((cockpitData && cockpitData.monte_carlo && cockpitData.monte_carlo.percentis && cockpitData.monte_carlo.percentis.P80 && cockpitData.monte_carlo.percentis.P80.data_termino_projetada) || '2023-11-01');
+      const atrasoP80Oficial = Number((cockpitData && cockpitData.monte_carlo && cockpitData.monte_carlo.percentis && cockpitData.monte_carlo.percentis.P80 && cockpitData.monte_carlo.percentis.P80.atraso_dias) || 0);
 
-      // Enriquecimento somente-leitura proporcional por pacote (sem mutar cockpitData)
+      const corteMs = _parseIsoUTC(dataCorteIso);
+      const inercialP80Ms = _parseIsoUTC(inercialP80Iso);
+
+      // Desvio oficial ancorado na data de término Inercial P80 da Curva S (ex: 01/Nov/23 -> +22d sobre 10/Out/23)
+      const pkg61 = pkgs.find(x => x.uid_ms_project === 61);
+      const fimBl61Ms = _parseIsoUTC((pkg61 && pkg61.data_fim_planejada) || '2023-10-10');
+      const desvioGlobalDias = atrasoP80Oficial <= 0.1
+        ? 0
+        : Math.max(1, Math.round((inercialP80Ms - fimBl61Ms) / 86400000));
+
+      // Parâmetros de disciplina para escalonamento sequencial coerente (sem distorção histórica)
+      const discMeta = {
+        CIVIL: { minUid: 63, maxUid: 74, desvioDisc: Math.max(0, Math.round(desvioGlobalDias * 0.95)) },
+        MONTAGEM: { minUid: 76, maxUid: 81, desvioDisc: desvioGlobalDias },
+        LANCAMENTO: { minUid: 83, maxUid: 89, desvioDisc: desvioGlobalDias },
+        COMISSIONAMENTO: { minUid: 91, maxUid: 92, desvioDisc: Math.max(0, Math.round(atrasoP80Oficial)) }
+      };
+
+      const discBounds = {};
+      Object.keys(discMeta).forEach(k => {
+        const m = discMeta[k];
+        const filhos = pkgs.filter(x => !x.eh_resumo_eap && x.uid_ms_project >= m.minUid && x.uid_ms_project <= m.maxUid);
+        const fims = filhos.map(x => _parseIsoUTC(x.data_fim_planejada) || corteMs);
+        const maxFimBl = fims.length ? Math.max(...fims) : corteMs;
+        const minFimBl = fims.length ? Math.min(...fims) : corteMs;
+        discBounds[k] = {
+          minFimBl,
+          maxFimBl,
+          capTendMs: k === 'COMISSIONAMENTO' || k === 'LANCAMENTO'
+            ? (atrasoP80Oficial <= 0.1 ? maxFimBl : inercialP80Ms)
+            : _addDaysUTC(maxFimBl, m.desvioDisc)
+        };
+      });
+
+      function _grupoDiscDeUid(uid) {
+        if (uid >= 63 && uid <= 74) return 'CIVIL';
+        if (uid >= 76 && uid <= 81) return 'MONTAGEM';
+        if (uid >= 83 && uid <= 89) return 'LANCAMENTO';
+        if (uid >= 91 && uid <= 92) return 'COMISSIONAMENTO';
+        return null;
+      }
+
+      // 1. Cálculo coerente dos sub-pacotes individuais (somente leitura, sem mutar cockpitData)
       const enriched = pkgs.map(p => {
         const iniMs = _parseIsoUTC(p.data_inicio_planejada) || corteMs;
         const fimBlMs = _parseIsoUTC(p.data_fim_planejada) || iniMs;
         const avanco = Number(p.avanco_fisico_pct || 0);
         const folga = Number(p.folga_total_dias ?? 0);
-        const durDias = Math.max(1, Number(p.duracao_dias || Math.round((fimBlMs - iniMs) / 86400000) || 1));
         const spiDisc = _obterSpiDisciplina(p.uid_ms_project);
 
         let fimTendMs = fimBlMs;
         if (!p.eh_resumo_eap) {
-          if (avanco >= 99.9) {
-            // 100% concluído: encerra exatamente em fim_bl, sem atraso
+          const gKey = _grupoDiscDeUid(p.uid_ms_project);
+          if (avanco >= 99.9 || desvioGlobalDias <= 0 || !gKey) {
             fimTendMs = fimBlMs;
-          } else if (avanco > 0) {
-            // 0 < avanco < 100: saldo remanescente proporcional à duração original / spi_disciplina
-            const saldoRemDias = (durDias * (1.0 - avanco / 100.0)) / spiDisc;
-            fimTendMs = Math.max(fimBlMs, _addDaysUTC(corteMs, Math.round(saldoRemDias)));
           } else {
-            // avanco == 0: duração projetada deslocada pelo SPI da disciplina (sem parcela verde)
-            const durProjDias = Math.round(durDias / spiDisc);
-            fimTendMs = Math.max(fimBlMs, _addDaysUTC(iniMs, durProjDias));
+            const m = discMeta[gKey];
+            const b = discBounds[gKey];
+            const spanDisc = Math.max(1, b.maxFimBl - b.minFimBl);
+            const posSeq = Math.max(0, Math.min(1, (fimBlMs - b.minFimBl) / spanDisc));
+            // Escalonamento progressivo: pacotes iniciais absorvem parcela menor (25% -> 100%) garantindo ordem cronológica
+            const fatorSeq = 0.25 + 0.75 * posSeq;
+            let desvioPacote = Math.round(m.desvioDisc * fatorSeq);
+            if (folga > 0) {
+              desvioPacote = Math.max(0, desvioPacote - folga);
+            }
+            // Garante que nenhum sub-pacote filho ultrapasse o teto projetado do seu grupo pai
+            fimTendMs = Math.min(b.capTendMs, Math.max(fimBlMs, _addDaysUTC(fimBlMs, desvioPacote)));
           }
         }
         const deslocDias = avanco >= 99.9 ? 0 : Math.max(0, Math.round((fimTendMs - fimBlMs) / 86400000));
         return { ...p, _iniMs: iniMs, _fimBlMs: fimBlMs, _fimTendMs: fimTendMs, _deslocDias: deslocDias, _avanco: avanco, _folga: folga, _spiDisc: spiDisc };
       });
 
-      // Ajustar barras de resumo EAP pelo máximo dos filhos
-      const maxFimRange = (uidMin, uidMax) => {
+      // 2. Roll-up Bottom-Up dos Macro-Resumos (CIVIL, MONTAGEM, LANÇAMENTO, COMISSIONAMENTO) e Resumo Geral (ID 61)
+      const rollupRange = (uidMin, uidMax) => {
         const filhos = enriched.filter(x => !x.eh_resumo_eap && x.uid_ms_project >= uidMin && x.uid_ms_project <= uidMax);
         if (!filhos.length) return null;
         const maxTend = Math.max(...filhos.map(f => f._fimTendMs));
         const mediaAv = filhos.reduce((acc, f) => acc + f._avanco, 0) / filhos.length;
         return { maxTend, mediaAv };
       };
-      const mapRes = { 62: [63, 74], 75: [76, 81], 82: [83, 89], 90: [91, 92], 61: [63, 92] };
+      const mapRes = { 62: [63, 74], 75: [76, 81], 82: [83, 92], 90: [91, 92], 61: [63, 92] };
       enriched.forEach(p => {
         if (p.eh_resumo_eap && mapRes[p.uid_ms_project]) {
           const [a, b] = mapRes[p.uid_ms_project];
-          const r = maxFimRange(a, b);
+          const r = rollupRange(a, b);
           if (r) {
-            p._fimTendMs = Math.max(p._fimBlMs, r.maxTend);
+            if (p.uid_ms_project === 61 || p.uid_ms_project === 82) {
+              // Ancoragem exata na data Inercial P80 oficial da Curva S (ex: 01/Nov/23 -> +22d)
+              p._fimTendMs = atrasoP80Oficial <= 0.1 ? p._fimBlMs : Math.max(p._fimBlMs, r.maxTend, inercialP80Ms);
+            } else {
+              p._fimTendMs = Math.max(p._fimBlMs, r.maxTend);
+            }
             p._deslocDias = Math.max(0, Math.round((p._fimTendMs - p._fimBlMs) / 86400000));
             if (p._avanco <= 0) p._avanco = r.mediaAv;
           }
         }
       });
 
-      return { enriched, dataCorteIso, corteMs };
+      return { enriched, dataCorteIso, corteMs, inercialP80Iso, inercialP80Ms };
     }
 
     function _badgeFolgaCpmHtml(p) {
