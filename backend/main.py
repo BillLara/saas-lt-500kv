@@ -1,13 +1,20 @@
 import os
+import re
 import sys
 import copy
+import hmac
 import json
 import math
+import time
 import uuid
+import base64
+import hashlib
+import secrets
 import sqlite3
 import datetime
+import contextvars
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, Body
+from fastapi import FastAPI, HTTPException, Body, Depends, Header, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response
@@ -125,18 +132,139 @@ def _sanitize_pg_url(url: str) -> str:
     return clean
 
 
-def get_db() -> HybridConnection:
+# ============================================================================
+# SEGURANÇA MULTI-PROJETO (v2.2): JWT HS256 + HASH PBKDF2 + SCHEMA ISOLATION
+# ============================================================================
+
+JWT_SECRET = os.environ.get("JWT_SECRET", "preditivo-v2.2-jwt-secret-lt500kv-gna")
+DEFAULT_GNA_PASSWORD = os.environ.get("DEFAULT_GNA_PASSWORD", "gna2026")
+ADMIN_MASTER_PASSWORD = os.environ.get("ADMIN_MASTER_PASSWORD", "admin2026")
+_SCHEMA_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+ACTIVE_SCHEMA_CTX: contextvars.ContextVar[str] = contextvars.ContextVar("active_schema_name", default="public")
+
+
+def _validate_schema_name(schema_name: str) -> str:
+    s = (schema_name or "public").strip().lower()
+    if not _SCHEMA_NAME_RE.match(s):
+        raise HTTPException(status_code=400, detail=f"Nome de schema inválido: {schema_name}")
+    return s
+
+
+def hash_password(password: str, salt: Optional[str] = None) -> str:
+    s = salt or secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), s.encode("utf-8"), 120_000)
+    return f"pbkdf2_sha256${s}${dk.hex()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        alg, s, expected_hex = stored_hash.split("$", 2)
+        if alg != "pbkdf2_sha256":
+            return False
+        candidate = hash_password(password, salt=s)
+        return hmac.compare_digest(candidate, stored_hash)
+    except Exception:
+        return False
+
+
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(segment: str) -> bytes:
+    pad = "=" * (-len(segment) % 4)
+    return base64.urlsafe_b64decode(segment + pad)
+
+
+def create_jwt_token(payload: Dict[str, Any], expires_hours: int = 12) -> str:
+    now = int(time.time())
+    body = dict(payload)
+    body["iat"] = now
+    body["exp"] = now + (expires_hours * 3600)
+    header_b64 = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    payload_b64 = _b64url_encode(json.dumps(body, separators=(",", ":")).encode("utf-8"))
+    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    sig = hmac.new(JWT_SECRET.encode("utf-8"), signing_input, hashlib.sha256).digest()
+    return f"{header_b64}.{payload_b64}.{_b64url_encode(sig)}"
+
+
+def decode_jwt_token(token: str) -> Dict[str, Any]:
+    try:
+        parts = token.strip().split(".")
+        if len(parts) != 3:
+            raise ValueError("Formato JWT inválido")
+        header_b64, payload_b64, sig_b64 = parts
+        signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+        expected_sig = hmac.new(JWT_SECRET.encode("utf-8"), signing_input, hashlib.sha256).digest()
+        if not hmac.compare_digest(_b64url_encode(expected_sig), sig_b64):
+            raise ValueError("Assinatura JWT inválida")
+        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+        if int(payload.get("exp", 0)) < int(time.time()):
+            raise ValueError("Token expirado")
+        payload["schema_name"] = _validate_schema_name(payload.get("schema_name", "public"))
+        return payload
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Token de autenticação inválido ou expirado: {e}")
+
+
+def require_project_auth(
+    authorization: Optional[str] = Header(default=None),
+    token: Optional[str] = Query(default=None),
+) -> Dict[str, Any]:
+    raw_token = None
+    if authorization and authorization.lower().startswith("bearer "):
+        raw_token = authorization.split(" ", 1)[1].strip()
+    elif token:
+        raw_token = token.strip()
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Autenticação obrigatória. Faça login selecionando um projeto.")
+    return decode_jwt_token(raw_token)
+
+
+def get_db(schema_name: Optional[str] = None) -> HybridConnection:
+    target_schema = _validate_schema_name(schema_name or ACTIVE_SCHEMA_CTX.get())
     db_url = _sanitize_pg_url(os.environ.get("DATABASE_URL", DATABASE_URL))
     if db_url and HAS_PSYCOPG2 and db_url.startswith(("postgres://", "postgresql://")):
         try:
             conn = psycopg2.connect(db_url, connect_timeout=8)
-            return HybridConnection(conn, is_postgres=True)
+            hconn = HybridConnection(conn, is_postgres=True)
+            cur = hconn.cursor()
+            cur.execute(f"SET LOCAL search_path TO {target_schema}, public;")
+            cur.close()
+            return hconn
         except Exception as e:
             print(f"[WARN] Falha ao conectar no PostgreSQL remoto ({e}); ativando fallback SQLite local.")
     os.makedirs(DB_DIR, exist_ok=True)
     conn = sqlite3.connect(SQLITE_CLOUD_PATH)
     conn.row_factory = sqlite3.Row
     return HybridConnection(conn, is_postgres=False)
+
+
+def get_db_context(project_ctx: Dict[str, Any] = Depends(require_project_auth)):
+    """
+    Dependency de isolamento por schema PostgreSQL (v2.2):
+    - Lê e valida o schema_name do token JWT.
+    - Ativa o ContextVar e executa SET LOCAL search_path TO <schema_name>, public; dentro da transação.
+    - Retorna automaticamente ao estado neutro ao término da requisição.
+    """
+    schema_name = _validate_schema_name(project_ctx.get("schema_name", "public"))
+    ctx_token = ACTIVE_SCHEMA_CTX.set(schema_name)
+    conn = get_db(schema_name=schema_name)
+    try:
+        yield {"conn": conn, "project": project_ctx, "schema_name": schema_name}
+    finally:
+        try:
+            if conn._is_pg:
+                conn._conn.rollback()
+        except Exception:
+            pass
+        try:
+            conn.close()
+        except Exception:
+            pass
+        ACTIVE_SCHEMA_CTX.reset(ctx_token)
 
 
 def init_cloud_db():
@@ -279,8 +407,152 @@ def init_cloud_db():
             )
         """, (datetime.datetime.now().isoformat(),))
 
+    # Catálogo Global Multi-Projeto (v2.2): public.projetos — sem alterar tabelas existentes em public
+    if conn._is_pg:
+        cur.execute("""
+        CREATE TABLE IF NOT EXISTS public.projetos (
+            id SERIAL PRIMARY KEY,
+            project_slug VARCHAR(64) UNIQUE NOT NULL,
+            nome_exibicao VARCHAR(160) NOT NULL,
+            codigo_contrato VARCHAR(80),
+            schema_name VARCHAR(64) UNIQUE NOT NULL,
+            password_hash VARCHAR(255) NOT NULL,
+            is_demo BOOLEAN DEFAULT FALSE,
+            ativo BOOLEAN DEFAULT TRUE,
+            criado_em TIMESTAMP DEFAULT NOW()
+        )
+        """)
+        cur.execute("""
+        INSERT INTO public.projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo)
+        VALUES (?, ?, ?, ?, ?, TRUE, TRUE)
+        ON CONFLICT (project_slug) DO NOTHING
+        """, (
+            "gna-lt-500kv",
+            "GNA — LT 500 kV (Base Demo & Referência)",
+            "DEMO-GNA-R0D",
+            "public",
+            hash_password(DEFAULT_GNA_PASSWORD),
+        ))
+    else:
+        cur.execute("""
+        CREATE TABLE IF NOT EXISTS projetos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_slug TEXT UNIQUE NOT NULL,
+            nome_exibicao TEXT NOT NULL,
+            codigo_contrato TEXT,
+            schema_name TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            is_demo INTEGER DEFAULT 0,
+            ativo INTEGER DEFAULT 1,
+            criado_em TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """)
+        cur.execute("""
+        INSERT OR IGNORE INTO projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo)
+        VALUES (?, ?, ?, ?, ?, 1, 1)
+        """, (
+            "gna-lt-500kv",
+            "GNA — LT 500 kV (Base Demo & Referência)",
+            "DEMO-GNA-R0D",
+            "public",
+            hash_password(DEFAULT_GNA_PASSWORD),
+        ))
+
     conn.commit()
     conn.close()
+
+
+# ============================================================================
+# ENDPOINTS DE AUTENTICAÇÃO SELETIVA POR PROJETO (v2.2)
+# ============================================================================
+
+class LoginProjetoInput(BaseModel):
+    project_slug: str
+    password: str
+
+
+@app.get("/api/auth/projetos-publicos")
+def listar_projetos_publicos():
+    """Lista apenas projetos ativos com metadados públicos (sem password_hash ou schema_name)."""
+    conn = get_db(schema_name="public")
+    cur = conn.cursor()
+    tabela = "public.projetos" if conn._is_pg else "projetos"
+    filtro = "ativo = TRUE" if conn._is_pg else "ativo = 1"
+    cur.execute(f"""
+        SELECT project_slug, nome_exibicao, codigo_contrato, is_demo
+        FROM {tabela}
+        WHERE {filtro}
+        ORDER BY is_demo DESC, id ASC
+    """)
+    rows = [
+        {
+            "project_slug": r["project_slug"],
+            "nome_exibicao": r["nome_exibicao"],
+            "codigo_contrato": r["codigo_contrato"] or "",
+            "is_demo": bool(r["is_demo"]),
+        }
+        for r in cur.fetchall()
+    ]
+    conn.close()
+    return {"projetos": rows}
+
+
+@app.post("/api/auth/login")
+def autenticar_projeto(payload: LoginProjetoInput):
+    """Autentica no projeto selecionado (senha do projeto ou ADMIN_MASTER_PASSWORD) e emite JWT HS256 (12h)."""
+    slug = (payload.project_slug or "").strip().lower()
+    pwd = payload.password or ""
+    if not slug or not pwd:
+        raise HTTPException(status_code=400, detail="Selecione o projeto e informe a senha de acesso.")
+
+    conn = get_db(schema_name="public")
+    cur = conn.cursor()
+    tabela = "public.projetos" if conn._is_pg else "projetos"
+    filtro = "ativo = TRUE" if conn._is_pg else "ativo = 1"
+    cur.execute(f"""
+        SELECT project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo
+        FROM {tabela}
+        WHERE project_slug = ? AND {filtro}
+    """, (slug,))
+    proj = cur.fetchone()
+    conn.close()
+
+    if not proj:
+        raise HTTPException(status_code=404, detail="Projeto não encontrado ou inativo.")
+
+    role = None
+    if hmac.compare_digest(pwd, ADMIN_MASTER_PASSWORD):
+        role = "MASTER"
+    elif verify_password(pwd, proj["password_hash"]):
+        role = "GESTOR"
+    elif bool(proj["is_demo"]) and hmac.compare_digest(pwd, DEFAULT_GNA_PASSWORD):
+        role = "GESTOR"
+
+    if not role:
+        raise HTTPException(status_code=401, detail="Senha inválida para o projeto selecionado.")
+
+    token_claims = {
+        "sub": proj["project_slug"],
+        "nome_exibicao": proj["nome_exibicao"],
+        "codigo_contrato": proj["codigo_contrato"] or "",
+        "schema_name": _validate_schema_name(proj["schema_name"]),
+        "is_demo": bool(proj["is_demo"]),
+        "role": role,
+    }
+    jwt_token = create_jwt_token(token_claims, expires_hours=12)
+    return {
+        "access_token": jwt_token,
+        "token_type": "bearer",
+        "expires_in": 43200,
+        "projeto": {
+            "sub": token_claims["sub"],
+            "project_slug": token_claims["sub"],
+            "nome_exibicao": token_claims["nome_exibicao"],
+            "codigo_contrato": token_claims["codigo_contrato"],
+            "is_demo": token_claims["is_demo"],
+            "role": token_claims["role"],
+        }
+    }
 
 
 @app.on_event("startup")
@@ -382,7 +654,7 @@ def classificar_relatorio_campo_ia(texto: str, torre_info: dict, etapa: str, che
 # ============================================================================
 
 @app.get("/api/cockpit")
-def obter_cockpit_gestor():
+def obter_cockpit_gestor(db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Retorna todos os dados consolidados para o Cockpit do Gestor: Baseline, Torres Georreferenciadas, Avanço dos Pacotes, EVA (PV/EV/SPI) e Ordens."""
     with open(BASELINE_JSON_PATH, "r", encoding="utf-8") as f:
         bl_data = json.load(f)
@@ -772,7 +1044,14 @@ def obter_cockpit_gestor():
         "pacotes_cronograma": pacotes_calculados,
         "todas_tarefas_cronograma": bl_data.get("todas_tarefas_cronograma", []),
         "estruturas": estruturas_enriquecidas,
-        "apontamentos_recentes": apontamentos_recentes
+        "apontamentos_recentes": apontamentos_recentes,
+        "projeto_ativo": {
+            "project_slug": db_ctx["project"].get("sub", "gna-lt-500kv"),
+            "nome_exibicao": db_ctx["project"].get("nome_exibicao", "GNA — LT 500 kV (Base Demo & Referência)"),
+            "codigo_contrato": db_ctx["project"].get("codigo_contrato", "DEMO-GNA-R0D"),
+            "is_demo": bool(db_ctx["project"].get("is_demo", True)),
+            "role": db_ctx["project"].get("role", "GESTOR")
+        }
     }
 
 
@@ -996,7 +1275,7 @@ def sincronizar_apontamento_campo(payload: ApontamentoInput):
 
 
 @app.post("/api/simulacao/historico-35-torres")
-def executar_simulacao_historica(cenario: str = Body("FASE_EXECUCAO_CRITICA", embed=True)):
+def executar_simulacao_historica(cenario: str = Body("FASE_EXECUCAO_CRITICA", embed=True), db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """
     O "Teste de Fogo" do Roadmap:
     Simula a evolução real da construção da LT 500 kV UTE GNA II - SE Campos 2 alimentando os apontamentos de campo
@@ -1150,7 +1429,7 @@ class RevisaoBaselineInput(BaseModel):
 
 
 @app.post("/api/baseline/revisar")
-def criar_revisao_baseline(payload: RevisaoBaselineInput):
+def criar_revisao_baseline(payload: RevisaoBaselineInput, db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Permite ao Gestor registrar uma Revisão de Baseline (por aditivo contratual ou revisão de engenharia) e emitir nova Ordem de Batalha."""
     conn = get_db()
     cur = conn.cursor()
@@ -1179,7 +1458,7 @@ def criar_revisao_baseline(payload: RevisaoBaselineInput):
 
 
 @app.post("/api/ordens-producao/{ordem_id}/aprovar")
-def aprovar_ordem_producao(ordem_id: str):
+def aprovar_ordem_producao(ordem_id: str, db_ctx: Dict[str, Any] = Depends(get_db_context)):
     conn = get_db()
     cur = conn.cursor()
     cur.execute("UPDATE ordens_producao SET status = 'APROVADA_GESTOR' WHERE id = ?", (ordem_id,))
@@ -1216,14 +1495,14 @@ class WhatIfSimulacaoInput(BaseModel):
 
 
 @app.post("/api/what-if/simular")
-def simular_cenario_what_if(payload: WhatIfSimulacaoInput):
+def simular_cenario_what_if(payload: WhatIfSimulacaoInput, db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """
     Endpoint 100% STATELESS (Sandbox):
     - Lê o estado oficial atual em modo somente leitura (sem qualquer INSERT/UPDATE/DELETE).
     - Executa copy.deepcopy() obrigatório sobre estruturas, pacotes e Monte Carlo oficiais.
     - Roda 1.000 iterações de Monte Carlo sobre o clone em memória e descarta o clone ao responder.
     """
-    estado_oficial = obter_cockpit_gestor()
+    estado_oficial = obter_cockpit_gestor(db_ctx=db_ctx)
 
     estruturas_clone = copy.deepcopy(estado_oficial["estruturas"])
     pacotes_clone = copy.deepcopy(estado_oficial["pacotes_cronograma"])
@@ -1272,7 +1551,7 @@ class RevisaoOrdemBatalhaInput(BaseModel):
 
 
 @app.post("/api/ordem-batalha/revisar")
-def criar_revisao_ordem_batalha(payload: RevisaoOrdemBatalhaInput):
+def criar_revisao_ordem_batalha(payload: RevisaoOrdemBatalhaInput, db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Registra uma nova versão auditável da Ordem de Batalha (OB-002, OB-003...) e arquiva a anterior como SUBSTITUÍDA."""
     conn = get_db()
     cur = conn.cursor()
@@ -1300,7 +1579,7 @@ def criar_revisao_ordem_batalha(payload: RevisaoOrdemBatalhaInput):
 
 
 @app.post("/api/ordem-batalha/restaurar-ob001")
-def restaurar_ordem_batalha_inicial():
+def restaurar_ordem_batalha_inicial(db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Restaura a Ordem de Batalha original OB-001 como VIGENTE (limpando revisões de teste posteriores)."""
     conn = get_db()
     cur = conn.cursor()
@@ -1317,7 +1596,7 @@ class GovernancaApontamentoInput(BaseModel):
 
 
 @app.post("/api/campo/apontamento/{apontamento_id}/governanca")
-def registrar_governanca_apontamento(apontamento_id: str, payload: GovernancaApontamentoInput):
+def registrar_governanca_apontamento(apontamento_id: str, payload: GovernancaApontamentoInput, db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Permite ao Gestor Homologar ou Solicitar Re-vistoria de um formulário enviado pelo fiscal."""
     conn = get_db()
     cur = conn.cursor()
@@ -1341,7 +1620,7 @@ def registrar_governanca_apontamento(apontamento_id: str, payload: GovernancaApo
 
 
 @app.get("/api/campo/log-csv")
-def exportar_log_fiscalizacao_csv():
+def exportar_log_fiscalizacao_csv(db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Exporta o log auditável completo dos envios de campo dos fiscais em formato CSV (compatível com Excel)."""
     import csv
     import io

@@ -41,21 +41,74 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- TOP EXECUTIVE HEADER — PREDITIVO v2.0 -->
-  <header class="bg-slate-950/95 border-b border-slate-800 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50">
+  <!-- PORTAL DE ENTRADA MULTI-PROJETO (LOGIN MODAL v2.2) -->
+  <div id="modal-login-projeto" class="fixed inset-0 z-[10000] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass border border-cyan-500/45 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+      <div class="flex items-center gap-3 border-b border-slate-800 pb-4">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/30 to-emerald-500/20 border border-cyan-400/50 flex items-center justify-center text-cyan-300 font-black text-lg shadow-lg">
+          P2
+        </div>
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">PREDITIVO v2.2 • Multi-Projeto</span>
+          <h2 class="text-base font-extrabold text-white mt-1">Portal de Acesso Seletivo por Projeto</h2>
+        </div>
+      </div>
+
+      <form id="form-login-projeto" onsubmit="executarLoginProjeto(event)" class="space-y-4 text-xs">
+        <div>
+          <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1.5">Selecione o Empreendimento / Projeto</label>
+          <select id="login-select-projeto" required class="w-full bg-slate-900 border border-slate-700 focus:border-cyan-400 rounded-xl px-3 py-2.5 text-white font-semibold outline-none">
+            <option value="">Carregando catálogo de projetos...</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1.5">Senha de Acesso (Projeto ou Master)</label>
+          <input type="password" id="login-input-senha" required autocomplete="current-password" placeholder="Digite a senha do projeto..." class="w-full bg-slate-900 border border-slate-700 focus:border-cyan-400 rounded-xl px-3 py-2.5 text-white font-mono outline-none" />
+        </div>
+
+        <div id="login-erro-msg" class="hidden p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/50 text-rose-300 font-semibold"></div>
+
+        <button type="submit" id="btn-login-entrar" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-extrabold text-xs shadow-lg transition">
+          🔐 Entrar no Cockpit do Projeto
+        </button>
+
+        <button type="button" onclick="preencherAcessoDemoGNA()" class="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/40 font-bold text-xs transition">
+          ⚡ Preencher Acesso Demo (GNA)
+        </button>
+      </form>
+
+      <div class="pt-3 border-t border-slate-800 text-[10.5px] text-slate-400 leading-relaxed flex items-center justify-between">
+        <span>Isolamento físico por Schema PostgreSQL</span>
+        <span class="font-mono text-cyan-400">JWT HS256 • 12h</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP EXECUTIVE HEADER — PREDITIVO v2.2 -->
+  <header class="bg-slate-950/95 border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-50">
     <div class="flex items-center gap-3">
       <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/25 to-emerald-500/20 border border-cyan-400/50 flex items-center justify-center text-cyan-300 font-black text-base shadow-lg">
         P2
       </div>
       <div>
         <div class="flex flex-wrap items-center gap-2">
-          <h1 class="text-base font-extrabold tracking-tight text-white">PREDITIVO <span class="text-cyan-400">v2.1</span> — Sistema de Apoio à Decisão para Obras Lineares</h1>
+          <h1 class="text-base font-extrabold tracking-tight text-white">PREDITIVO <span class="text-cyan-400">v2.2</span> — Sistema de Apoio à Decisão para Obras Lineares</h1>
           <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" id="badge-baseline">Baseline V1 (ATIVA)</span>
           <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40" id="badge-modo-cpm">MODO NATIVO CPM</span>
         </div>
-        <p class="text-xs text-slate-400 mt-0.5">
-          LT 500 kV SE UTE GNA II – SE CAMPOS 2 • 37,464 km • 84 Torres + 2 Pórticos • EPC GNA × Alubar (R$ 158,24 MM) • <span class="text-cyan-400 font-mono">release: v2.1.0-preditivo</span>
-        </p>
+        <!-- CRACHÁ FIXO DO PROJETO ATIVO (VISÍVEL EM TODAS AS 7 ABAS) -->
+        <div class="flex flex-wrap items-center gap-2 mt-1 text-xs">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-900 border border-cyan-500/45 text-white font-bold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+            <span id="badge-projeto-nome">GNA — LT 500 kV (Base Demo &amp; Referência)</span>
+          </span>
+          <span id="badge-projeto-contrato" class="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-cyan-300 font-mono text-[11px] font-bold">DEMO-GNA-R0D</span>
+          <span id="badge-projeto-demo" class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/50 font-mono text-[10px] font-extrabold">[BASE DEMO]</span>
+          <button type="button" onclick="sairOuTrocarProjeto()" class="px-2.5 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-400/40 font-bold text-[11px] transition">
+            ⇄ Trocar Projeto / Sair
+          </button>
+        </div>
       </div>
     </div>
 
@@ -190,7 +243,8 @@
         <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div>
             <div class="flex flex-wrap items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[11px] font-bold uppercase">Decisão Preditiva v2.1</span>
+              <span class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[11px] font-bold uppercase">Decisão Preditiva v2.2</span>
+              <span class="carimbo-projeto-ativo px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-mono text-[10.5px] font-bold">GNA — LT 500 kV • DEMO-GNA-R0D</span>
               <h2 class="font-bold text-base text-white">Curva S de Tendência &amp; Simulação de Mitigação — Inercial (Sem OP) × Otimizada (Com OPs)</h2>
               <button onclick="abrirModalExplicacao('CURVA_S_TENDENCIA')" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-300 text-xs font-bold transition">
                 ⓘ Cálculo da Tendência &amp; Fontes
@@ -685,7 +739,10 @@
           <div class="glass rounded-xl p-5 space-y-3 border border-purple-500/30">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="font-bold text-sm text-white">Comparativo Temporal Contínuo — Baseline × Tendência Inercial Real × Cenário What-If</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="font-bold text-sm text-white">Comparativo Temporal Contínuo — Baseline × Tendência Inercial Real × Cenário What-If</h3>
+                  <span class="carimbo-projeto-ativo px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-mono text-[10px] font-bold">GNA — LT 500 kV • DEMO-GNA-R0D</span>
+                </div>
                 <p class="text-[11px] text-slate-400">Eixo X em datas reais de calendário. A curva <b class="text-amber-300">Roxo/Dourado</b> mostra o deslocamento exato do marco de 100% no cenário simulado.</p>
               </div>
               <div class="flex flex-wrap items-center gap-3 text-[11px]">
@@ -825,7 +882,10 @@
       <div class="glass rounded-xl p-5 space-y-4 border border-sky-500/35">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
           <div>
-            <span class="text-xs font-bold text-sky-400 uppercase">Cronograma EAP Construtiva (32 Pacotes .mpp) • Comparativo Baseline × Real × Tendência</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold text-sky-400 uppercase">Cronograma EAP Construtiva (32 Pacotes .mpp) • Comparativo Baseline × Real × Tendência</span>
+              <span class="carimbo-projeto-ativo px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-mono text-[10px] font-bold">GNA — LT 500 kV • DEMO-GNA-R0D</span>
+            </div>
             <h2 class="text-lg font-bold text-white">📊 EAP &amp; Gantt Executivo Comparativo</h2>
           </div>
 
@@ -1011,7 +1071,7 @@
             <h2 class="text-lg font-bold text-white">📋 Log Auditável de Fiscalização — Conformidade GPS, Checklist &amp; Homologação</h2>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <a href="/api/campo/log-csv" class="px-3.5 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-xs transition">
+            <a id="link-exportar-csv-log" href="/api/campo/log-csv" class="px-3.5 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-xs transition">
               📥 Exportar Log CSV (Excel)
             </a>
             <a href="/fiscal" target="_blank" class="px-3 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition">
@@ -3002,7 +3062,163 @@
       canvas.innerHTML = headerHtml + bodyHtml;
     }
 
-    window.addEventListener('DOMContentLoaded', carregarCockpit);
+    // =========================================================================
+    // FASE 1 v2.2 — AUTENTICAÇÃO SELETIVA POR PROJETO (JWT + SESSIONSTORAGE)
+    // =========================================================================
+    const _rawFetch = window.fetch.bind(window);
+    window.fetch = async function(input, init) {
+      const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+      const needsAuth = urlStr.startsWith('/api/') && !urlStr.startsWith('/api/auth/');
+      let opts = init ? { ...init } : {};
+      if (needsAuth) {
+        const tok = sessionStorage.getItem('preditivo_jwt_token');
+        const hdrs = new Headers(opts.headers || {});
+        if (tok && !hdrs.has('Authorization')) {
+          hdrs.set('Authorization', `Bearer ${tok}`);
+        }
+        opts.headers = hdrs;
+      }
+      const resp = await _rawFetch(input, opts);
+      if (needsAuth && resp.status === 401) {
+        sairOuTrocarProjeto('Sessão expirada ou não autenticada. Faça login novamente.');
+      }
+      return resp;
+    };
+
+    function atualizarCrachaECarimbosProjeto(proj) {
+      if (!proj) return;
+      const nome = proj.nome_exibicao || 'GNA — LT 500 kV (Base Demo & Referência)';
+      const cod = proj.codigo_contrato || 'DEMO-GNA-R0D';
+      const isDemo = Boolean(proj.is_demo);
+
+      const elNome = document.getElementById('badge-projeto-nome');
+      const elCod = document.getElementById('badge-projeto-contrato');
+      const elDemo = document.getElementById('badge-projeto-demo');
+      if (elNome) elNome.textContent = nome;
+      if (elCod) elCod.textContent = cod;
+      if (elDemo) {
+        if (isDemo) elDemo.classList.remove('hidden');
+        else elDemo.classList.add('hidden');
+      }
+
+      const carimboTxt = `${nome} • ${cod}${isDemo ? ' [BASE DEMO]' : ''}`;
+      document.querySelectorAll('.carimbo-projeto-ativo').forEach(el => {
+        el.textContent = carimboTxt;
+      });
+
+      const tok = sessionStorage.getItem('preditivo_jwt_token') || '';
+      const csvLink = document.getElementById('link-exportar-csv-log');
+      if (csvLink && tok) {
+        csvLink.href = `/api/campo/log-csv?token=${encodeURIComponent(tok)}`;
+      }
+    }
+
+    async function carregarProjetosPublicosLogin() {
+      const sel = document.getElementById('login-select-projeto');
+      if (!sel) return;
+      try {
+        const res = await _rawFetch('/api/auth/projetos-publicos');
+        const data = await res.json();
+        const lista = data.projetos || [];
+        if (!lista.length) {
+          sel.innerHTML = '<option value="gna-lt-500kv">GNA — LT 500 kV (Base Demo & Referência) [DEMO-GNA-R0D]</option>';
+          return;
+        }
+        sel.innerHTML = lista.map(p =>
+          `<option value="${p.project_slug}">${p.nome_exibicao} [${p.codigo_contrato || p.project_slug}]${p.is_demo ? ' ★ DEMO' : ''}</option>`
+        ).join('');
+      } catch (e) {
+        sel.innerHTML = '<option value="gna-lt-500kv">GNA — LT 500 kV (Base Demo & Referência)</option>';
+      }
+    }
+
+    function preencherAcessoDemoGNA() {
+      const sel = document.getElementById('login-select-projeto');
+      const inp = document.getElementById('login-input-senha');
+      if (sel) sel.value = 'gna-lt-500kv';
+      if (inp) inp.value = 'gna2026';
+      const err = document.getElementById('login-erro-msg');
+      if (err) err.classList.add('hidden');
+    }
+
+    async function executarLoginProjeto(evt) {
+      if (evt) evt.preventDefault();
+      const slug = (document.getElementById('login-select-projeto') || {}).value || '';
+      const pwd = (document.getElementById('login-input-senha') || {}).value || '';
+      const errEl = document.getElementById('login-erro-msg');
+      const btn = document.getElementById('btn-login-entrar');
+
+      if (errEl) errEl.classList.add('hidden');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Autenticando...'; }
+
+      try {
+        const res = await _rawFetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project_slug: slug, password: pwd })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Falha na autenticação.');
+        }
+        sessionStorage.setItem('preditivo_jwt_token', data.access_token);
+        sessionStorage.setItem('preditivo_projeto_ativo', JSON.stringify(data.projeto));
+        atualizarCrachaECarimbosProjeto(data.projeto);
+        document.getElementById('modal-login-projeto').classList.add('hidden');
+        await carregarCockpit();
+      } catch (e) {
+        if (errEl) {
+          errEl.textContent = `❌ ${e.message || 'Credenciais inválidas.'}`;
+          errEl.classList.remove('hidden');
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔐 Entrar no Cockpit do Projeto'; }
+      }
+    }
+
+    function sairOuTrocarProjeto(avisoOpcional) {
+      sessionStorage.removeItem('preditivo_jwt_token');
+      sessionStorage.removeItem('preditivo_projeto_ativo');
+      if (window.whatIfState) {
+        window.whatIfState.bloqueios = [];
+        window.whatIfState.ultimoResultado = null;
+        window.whatIfState.ultimoPayload = null;
+      }
+      const inp = document.getElementById('login-input-senha');
+      if (inp) inp.value = '';
+      const errEl = document.getElementById('login-erro-msg');
+      if (errEl) {
+        if (avisoOpcional) {
+          errEl.textContent = avisoOpcional;
+          errEl.classList.remove('hidden');
+        } else {
+          errEl.classList.add('hidden');
+        }
+      }
+      carregarProjetosPublicosLogin();
+      document.getElementById('modal-login-projeto').classList.remove('hidden');
+    }
+
+    async function inicializarPortalAuth() {
+      await carregarProjetosPublicosLogin();
+      const tok = sessionStorage.getItem('preditivo_jwt_token');
+      const projRaw = sessionStorage.getItem('preditivo_projeto_ativo');
+      if (tok && projRaw) {
+        try {
+          const proj = JSON.parse(projRaw);
+          atualizarCrachaECarimbosProjeto(proj);
+          document.getElementById('modal-login-projeto').classList.add('hidden');
+          await carregarCockpit();
+          return;
+        } catch (e) {
+          sairOuTrocarProjeto();
+          return;
+        }
+      }
+      document.getElementById('modal-login-projeto').classList.remove('hidden');
+    }
+
+    window.addEventListener('DOMContentLoaded', inicializarPortalAuth);
   </script>
 </body>
 </html>
