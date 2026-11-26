@@ -1193,11 +1193,16 @@ def aprovar_ordem_producao(ordem_id: str):
 # ============================================================================
 
 class BloqueioWhatIfInput(BaseModel):
-    tipo: str = "EMBARGO_FUNDIARIO"  # EMBARGO_FUNDIARIO | EMBARGO_AMBIENTAL
-    torre_inicio: str = "7/1"
-    torre_fim: str = "9/1"
+    tipo: str = "EMBARGO_FUNDIARIO"  # EMBARGO_FUNDIARIO | EMBARGO_AMBIENTAL | SUPRIMENTOS | PROJETO
+    # Campos de Embargo Fundiário / Ambiental (Faixa)
+    torre_inicio: Optional[str] = "7/1"
+    torre_fim: Optional[str] = "9/1"
     duracao_dias: int = 45
-    estrategia: str = "LEAPFROG"     # LEAPFROG | PARADA_TOTAL
+    estrategia: Optional[str] = "LEAPFROG"     # LEAPFROG | PARADA_TOTAL
+    # Campos de Gate Externo (Suprimentos / Projeto Executivo — Excusable Delay)
+    disciplina_retida: Optional[str] = "MONTAGEM"  # FUNDACAO | MONTAGEM | LANCAMENTO
+    dias_retencao: Optional[int] = None
+    parcela_retida_pct: Optional[float] = 50.0     # 25 | 50 | 75 | 100
 
 
 class WhatIfSimulacaoInput(BaseModel):

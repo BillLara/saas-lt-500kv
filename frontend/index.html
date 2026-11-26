@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PREDITIVO v2.0 — Sistema de Apoio à Decisão para Obras Lineares | LT 500 kV</title>
+  <title>PREDITIVO v2.1 — Sistema de Apoio à Decisão para Obras Lineares | LT 500 kV</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -16,6 +16,27 @@
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
     .leaflet-popup-content-wrapper { background: #0f172a; color: #f8fafc; border: 1px solid #334155; }
     .leaflet-popup-tip { background: #0f172a; }
+    .gantt-hatch-amber {
+      background-image: repeating-linear-gradient(45deg, rgba(245, 158, 11, 0.78), rgba(245, 158, 11, 0.78) 5px, rgba(245, 158, 11, 0.22) 5px, rgba(245, 158, 11, 0.22) 10px);
+      border: 1px dashed #f59e0b;
+    }
+    .gantt-hatch-red {
+      background-image: repeating-linear-gradient(45deg, rgba(239, 68, 68, 0.85), rgba(239, 68, 68, 0.85) 5px, rgba(239, 68, 68, 0.24) 5px, rgba(239, 68, 68, 0.24) 10px);
+      border: 1px dashed #ef4444;
+    }
+    .gantt-sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 20;
+      box-shadow: 4px 0 14px rgba(2, 6, 23, 0.8);
+    }
+    .gantt-sticky-corner {
+      position: sticky;
+      left: 0;
+      top: 0;
+      z-index: 40;
+      box-shadow: 4px 0 14px rgba(2, 6, 23, 0.85);
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -28,12 +49,12 @@
       </div>
       <div>
         <div class="flex flex-wrap items-center gap-2">
-          <h1 class="text-base font-extrabold tracking-tight text-white">PREDITIVO <span class="text-cyan-400">v2.0</span> — Sistema de Apoio à Decisão para Obras Lineares</h1>
+          <h1 class="text-base font-extrabold tracking-tight text-white">PREDITIVO <span class="text-cyan-400">v2.1</span> — Sistema de Apoio à Decisão para Obras Lineares</h1>
           <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" id="badge-baseline">Baseline V1 (ATIVA)</span>
           <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40" id="badge-modo-cpm">MODO NATIVO CPM</span>
         </div>
         <p class="text-xs text-slate-400 mt-0.5">
-          LT 500 kV SE UTE GNA II – SE CAMPOS 2 • 37,464 km • 84 Torres + 2 Pórticos • EPC GNA × Alubar (R$ 158,24 MM) • <span class="text-cyan-400 font-mono">branch: feature/v2.0-preditivo</span>
+          LT 500 kV SE UTE GNA II – SE CAMPOS 2 • 37,464 km • 84 Torres + 2 Pórticos • EPC GNA × Alubar (R$ 158,24 MM) • <span class="text-cyan-400 font-mono">release: v2.1.0-preditivo</span>
         </p>
       </div>
     </div>
@@ -169,7 +190,7 @@
         <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div>
             <div class="flex flex-wrap items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[11px] font-bold uppercase">Decisão Preditiva v2.0</span>
+              <span class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[11px] font-bold uppercase">Decisão Preditiva v2.1</span>
               <h2 class="font-bold text-base text-white">Curva S de Tendência &amp; Simulação de Mitigação — Inercial (Sem OP) × Otimizada (Com OPs)</h2>
               <button onclick="abrirModalExplicacao('CURVA_S_TENDENCIA')" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-300 text-xs font-bold transition">
                 ⓘ Cálculo da Tendência &amp; Fontes
@@ -265,6 +286,9 @@
         <!-- GRÁFICO SVG INTERATIVO DA CURVA S (4 SÉRIES + ENVELOPE DE GANHO) -->
         <div class="bg-slate-950/85 rounded-xl p-4 border border-slate-800 overflow-x-auto">
           <div id="svg-curva-s-container" class="min-w-[820px] w-full"></div>
+          <p class="mt-3 pt-2.5 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+            <strong class="text-cyan-300">Nota Metodológica (Marco 100% &amp; .mpp):</strong> A Baseline planejada (15/Out/23) e as projeções de tendência (Mitigada: 25/Out/23 | Inercial P80: 01/Nov/23) contemplam o ciclo completo até o comissionamento e entrega energizada da LT (ID 92 da EAP), preservando integralmente as datas originais do .mpp auditado.
+          </p>
         </div>
 
         <!-- QUADRO RESUMO: PRODUTIVIDADE BASELINE vs. REAL POR DISCIPLINA -->
@@ -591,17 +615,17 @@
             </div>
           </div>
 
-          <!-- CONSTRUTOR DINÂMICO DE BLOQUEIOS (EMBARGOS FUNDIÁRIOS / AMBIENTAIS) -->
+          <!-- CONSTRUTOR DINÂMICO DE BLOQUEIOS & GATES EXTERNOS (EMBARGOS / SUPRIMENTOS / PROJETOS) -->
           <div class="space-y-2 pt-2 border-t border-slate-800">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-amber-300 uppercase text-[11px]">4. Perda de Sequencialidade (Embargos)</span>
-              <button type="button" onclick="adicionarBloqueioWhatIf()" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 font-bold text-[11px] transition">
-                + Adicionar Embargo
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-amber-300 uppercase text-[10.5px] leading-tight">4. BLOQUEIOS &amp; GATES EXTERNOS (EMBARGOS / SUPRIMENTOS / PROJETOS)</span>
+              <button type="button" onclick="adicionarBloqueioWhatIf()" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 font-bold text-[11px] shrink-0 transition">
+                + Adicionar Bloqueio
               </button>
             </div>
-            <div id="wi-lista-bloqueios" class="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div id="wi-lista-bloqueios" class="space-y-2 max-h-64 overflow-y-auto pr-1">
               <div class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-slate-400 text-[11px]">
-                Nenhum embargo simulado. Clique em <b>"+ Adicionar Embargo"</b> para testar <i>LEAPFROG</i> (retenção de lance ancoragem-a-ancoragem + atrito -15%) ou <i>PARADA TOTAL</i>.
+                Nenhum bloqueio simulado. Clique em <b>"+ Adicionar Bloqueio"</b> para testar <b>Embargo de Faixa</b> (<i>LEAPFROG</i> / <i>PARADA TOTAL</i>), <b>Atraso de Suprimentos (Cliente)</b> ou <b>Projeto Executivo</b>.
               </div>
             </div>
           </div>
@@ -797,6 +821,84 @@
         </div>
       </div>
 
+      <!-- CRONOGRAMA EAP & GANTT EXECUTIVO COMPARATIVO (FASE 1 v2.1 — SOMENTE LEITURA) -->
+      <div class="glass rounded-xl p-5 space-y-4 border border-sky-500/35">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div>
+            <span class="text-xs font-bold text-sky-400 uppercase">Cronograma EAP Construtiva (32 Pacotes .mpp) • Comparativo Baseline × Real × Tendência</span>
+            <h2 class="text-lg font-bold text-white">📊 EAP &amp; Gantt Executivo Comparativo</h2>
+          </div>
+
+          <!-- ALTERNADOR DE VISUALIZAÇÃO: [ 📋 Tabela EAP | 📊 Gantt Executivo ] -->
+          <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-700 text-xs">
+            <button type="button" id="btn-gov-view-tabela" onclick="alternarVisaoEapGov('TABELA')" class="px-3.5 py-1.5 rounded-lg font-bold text-slate-300 hover:text-white transition">
+              📋 Tabela EAP
+            </button>
+            <button type="button" id="btn-gov-view-gantt" onclick="alternarVisaoEapGov('GANTT')" class="px-3.5 py-1.5 rounded-lg font-bold bg-sky-500 text-slate-950 shadow transition">
+              📊 Gantt Executivo
+            </button>
+          </div>
+        </div>
+
+        <!-- BARRA DE FERRAMENTAS RÁPIDA -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-950/75 p-3 rounded-xl border border-slate-800 text-xs">
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="flex items-center gap-2 cursor-pointer font-semibold text-rose-300 select-none">
+              <input type="checkbox" id="gantt-filtro-cpm" onchange="renderizarEapEGanttGov()" class="rounded bg-slate-900 border-rose-500/60 accent-rose-500 w-4 h-4 cursor-pointer" />
+              <span>Apenas Caminho Crítico (CPM 0d)</span>
+            </label>
+
+            <div id="gantt-controles-zoom" class="flex flex-wrap items-center gap-2">
+              <span class="text-slate-400 font-semibold">Zoom:</span>
+              <select id="gantt-zoom-select" onchange="renderizarGanttExecutivo()" class="bg-slate-900 border border-sky-500/50 rounded-lg px-2.5 py-1.5 text-sky-300 font-semibold text-xs">
+                <option value="FIT">Projeto Inteiro (Ajustar à Tela)</option>
+                <option value="MONTHLY">Mensal (Detalhado com Scroll Horizontal)</option>
+              </select>
+              <button type="button" onclick="toggleTodosAccordionsGantt(true)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold border border-slate-700">Expandir Tudo</button>
+              <button type="button" onclick="toggleTodosAccordionsGantt(false)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold border border-slate-700">Recolher Tudo</button>
+            </div>
+          </div>
+
+          <!-- LEGENDA COMPACTA DO GANTT -->
+          <div class="flex flex-wrap items-center gap-3 text-[11px]">
+            <span class="flex items-center gap-1.5 text-sky-300 font-semibold"><span class="w-4 h-1.5 bg-sky-400 inline-block rounded-sm"></span> Baseline (.mpp)</span>
+            <span class="flex items-center gap-1.5 text-emerald-300 font-semibold"><span class="w-4 h-2.5 bg-emerald-500 inline-block rounded-sm"></span> Real Executado</span>
+            <span class="flex items-center gap-1.5 text-amber-300 font-semibold"><span class="w-4 h-2.5 gantt-hatch-amber inline-block rounded-sm"></span> Saldo Projetado</span>
+            <span class="flex items-center gap-1.5 text-rose-300 font-semibold"><span class="w-4 h-2.5 gantt-hatch-red inline-block rounded-sm"></span> Atraso (+Xd)</span>
+            <span class="flex items-center gap-1.5 text-emerald-300 font-mono"><span class="w-0 h-3 border-l-2 border-dashed border-emerald-400 inline-block"></span> Corte</span>
+          </div>
+        </div>
+
+        <!-- VISÃO 1: GANTT EXECUTIVO COMPARATIVO (STICKY HEADER + STICKY LEFT COLUMN + ACCORDION) -->
+        <div id="gov-eap-gantt-wrapper" class="rounded-xl border border-slate-800 bg-slate-950/90 overflow-auto max-h-[580px] relative">
+          <div id="gov-gantt-canvas" class="min-w-full"></div>
+        </div>
+
+        <!-- VISÃO 2: TABELA EAP (32 PACOTES) -->
+        <div id="gov-eap-tabela-wrapper" class="hidden overflow-x-auto max-h-[540px] overflow-y-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="sticky top-0 bg-slate-950 z-10">
+              <tr class="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                <th class="py-2.5 px-2.5">ID</th>
+                <th class="py-2.5 px-2.5">Pacote EAP</th>
+                <th class="py-2.5 px-2.5">Folga CPM</th>
+                <th class="py-2.5 px-2.5">Início BL</th>
+                <th class="py-2.5 px-2.5">Fim BL</th>
+                <th class="py-2.5 px-2.5">Término Est.</th>
+                <th class="py-2.5 px-2.5">Desvio</th>
+                <th class="py-2.5 px-2.5">Avanço (%)</th>
+              </tr>
+            </thead>
+            <tbody id="gov-eap-tabela-body" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+
+        <!-- NOTA DE GOVERNANÇA NO RODAPÉ DO GANTT (.MPP) -->
+        <p class="pt-2.5 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+          <strong class="text-sky-300">Nota de Governança (.mpp):</strong> As barras superiores (Baseline) preservam integralmente as datas originais do cronograma contratual sem edição (término da construção no ID 61 em 10/Out/23 e comissionamento/entrega final no ID 92 em 15/Out/23). As projeções de tendência convergem no marco final de comissionamento (01/Nov/23), refletindo a entrega efetiva da Linha de Transmissão energizada.
+        </p>
+      </div>
+
       <!-- EDITOR ESTRATÉGICO DA ORDEM DE BATALHA (OB-001 -> OB-002...) + REVISÃO DE BASELINE -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <!-- EDITOR DA ORDEM DE BATALHA -->
@@ -969,7 +1071,7 @@
     <div class="bg-slate-900 border border-cyan-500/50 rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-6 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
         <div>
-          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">PREDITIVO v2.0 • Ficha de Rastreabilidade &amp; Auditoria</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">PREDITIVO v2.1 • Ficha de Rastreabilidade &amp; Auditoria</span>
           <h3 id="modal-exp-titulo" class="text-base font-bold text-white mt-1">Memória de Cálculo</h3>
           <p id="modal-exp-subtitulo" class="text-xs text-slate-400"></p>
         </div>
@@ -1038,6 +1140,7 @@
       renderizarOrdens();
       renderizarMonteCarloVaR();
       renderizarAuditoriaGovernanca();
+      renderizarEapEGanttGov();
     }
 
     function renderizarKPIs() {
@@ -2035,7 +2138,10 @@
         torre_inicio: '7/1',
         torre_fim: '9/1',
         duracao_dias: 45,
-        estrategia: 'LEAPFROG'
+        estrategia: 'LEAPFROG',
+        disciplina_retida: 'MONTAGEM',
+        dias_retencao: 30,
+        parcela_retida_pct: 50
       });
       renderizarListaBloqueiosWhatIf();
     }
@@ -2048,14 +2154,25 @@
     function atualizarCampoBloqueioWhatIf(id, campo, valor) {
       const b = window.whatIfState.bloqueios.find(x => x.id === id);
       if (!b) return;
-      b[campo] = campo === 'duracao_dias' ? Math.max(15, Math.min(180, parseInt(valor, 10) || 15)) : valor;
+      if (campo === 'duracao_dias') {
+        b[campo] = Math.max(15, Math.min(180, parseInt(valor, 10) || 15));
+      } else if (campo === 'dias_retencao') {
+        b[campo] = Math.max(15, Math.min(120, parseInt(valor, 10) || 30));
+      } else if (campo === 'parcela_retida_pct') {
+        b[campo] = Math.max(25, Math.min(100, parseFloat(valor) || 50));
+      } else {
+        b[campo] = valor;
+      }
+      if (campo === 'tipo') {
+        renderizarListaBloqueiosWhatIf();
+      }
     }
 
     function renderizarListaBloqueiosWhatIf() {
       const div = document.getElementById('wi-lista-bloqueios');
       const lista = window.whatIfState.bloqueios;
       if (lista.length === 0) {
-        div.innerHTML = `<div class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-slate-400 text-[11px]">Nenhum embargo simulado. Clique em <b>"+ Adicionar Embargo"</b> para testar <i>LEAPFROG</i> (retenção de lance ancoragem-a-ancoragem + atrito -15%) ou <i>PARADA TOTAL</i>.</div>`;
+        div.innerHTML = `<div class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-slate-400 text-[11px]">Nenhum bloqueio simulado. Clique em <b>"+ Adicionar Bloqueio"</b> para testar <b>Embargo de Faixa</b> (<i>LEAPFROG</i> / <i>PARADA TOTAL</i>), <b>Atraso de Suprimentos (Cliente)</b> ou <b>Projeto Executivo</b>.</div>`;
         return;
       }
 
@@ -2063,22 +2180,59 @@
         .map(e => e.codigo_projeto);
 
       div.innerHTML = lista.map((b, idx) => {
+        const ehGateExterno = (b.tipo === 'SUPRIMENTOS' || b.tipo === 'PROJETO');
+        const badgeHtml = b.tipo === 'SUPRIMENTOS'
+          ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/50 font-extrabold text-[9.5px] font-mono">[SUPRIMENTOS]</span>`
+          : (b.tipo === 'PROJETO'
+            ? `<span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-cyan-300 border border-purple-400/50 font-extrabold text-[9.5px] font-mono">[PROJETO EXEC.]</span>`
+            : `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-400/50 font-extrabold text-[9.5px] font-mono">[EMBARGO FAIXA]</span>`);
+
+        const cardBorder = b.tipo === 'SUPRIMENTOS'
+          ? 'border-amber-400/50'
+          : (b.tipo === 'PROJETO' ? 'border-purple-400/50' : 'border-rose-500/40');
+
         const makeOpts = (sel) => torresOpts.map(c => `<option value="${c}" ${c === sel ? 'selected' : ''}>Torre ${c}</option>`).join('');
-        return `
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-amber-500/40 space-y-2 text-[11px]">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-amber-300">🚧 Embargo #${idx + 1}</span>
-              <button type="button" onclick="removerBloqueioWhatIf('${b.id}')" class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">✕</button>
+
+        const corpoCampos = ehGateExterno ? `
+            <div class="grid grid-cols-3 gap-1.5">
+              <div>
+                <span class="text-[9px] text-slate-400 block">Disciplina Retida</span>
+                <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','disciplina_retida',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white">
+                  <option value="FUNDACAO" ${b.disciplina_retida === 'FUNDACAO' ? 'selected' : ''}>Fundações</option>
+                  <option value="MONTAGEM" ${b.disciplina_retida === 'MONTAGEM' ? 'selected' : ''}>Montagem Metálica</option>
+                  <option value="LANCAMENTO" ${b.disciplina_retida === 'LANCAMENTO' ? 'selected' : ''}>Lançamento de Cabos</option>
+                </select>
+              </div>
+              <div>
+                <span class="text-[9px] text-slate-400 block">Retenção (15–120d)</span>
+                <input type="number" min="15" max="120" value="${b.dias_retencao ?? 30}" onchange="atualizarCampoBloqueioWhatIf('${b.id}','dias_retencao',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white font-mono" />
+              </div>
+              <div>
+                <span class="text-[9px] text-slate-400 block">Saldo Retido (%)</span>
+                <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','parcela_retida_pct',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-amber-200 font-mono font-bold">
+                  <option value="25" ${Number(b.parcela_retida_pct) === 25 ? 'selected' : ''}>25%</option>
+                  <option value="50" ${Number(b.parcela_retida_pct) === 50 ? 'selected' : ''}>50%</option>
+                  <option value="75" ${Number(b.parcela_retida_pct) === 75 ? 'selected' : ''}>75%</option>
+                  <option value="100" ${Number(b.parcela_retida_pct) === 100 ? 'selected' : ''}>100%</option>
+                </select>
+              </div>
             </div>
+        ` : `
             <div class="grid grid-cols-2 gap-1.5">
-              <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','tipo',this.value)" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white">
-                <option value="EMBARGO_FUNDIARIO" ${b.tipo === 'EMBARGO_FUNDIARIO' ? 'selected' : ''}>Embargo Fundiário</option>
-                <option value="EMBARGO_AMBIENTAL" ${b.tipo === 'EMBARGO_AMBIENTAL' ? 'selected' : ''}>Embargo Ambiental</option>
-              </select>
-              <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','estrategia',this.value)" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-amber-200 font-semibold">
-                <option value="LEAPFROG" ${b.estrategia === 'LEAPFROG' ? 'selected' : ''}>LEAPFROG (Pular)</option>
-                <option value="PARADA_TOTAL" ${b.estrategia === 'PARADA_TOTAL' ? 'selected' : ''}>PARADA TOTAL</option>
-              </select>
+              <div>
+                <span class="text-[9px] text-slate-400 block">Natureza do Embargo</span>
+                <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','tipo',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white">
+                  <option value="EMBARGO_FUNDIARIO" ${b.tipo === 'EMBARGO_FUNDIARIO' ? 'selected' : ''}>Embargo Fundiário</option>
+                  <option value="EMBARGO_AMBIENTAL" ${b.tipo === 'EMBARGO_AMBIENTAL' ? 'selected' : ''}>Embargo Ambiental</option>
+                </select>
+              </div>
+              <div>
+                <span class="text-[9px] text-slate-400 block">Estratégia de Frente</span>
+                <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','estrategia',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-amber-200 font-semibold">
+                  <option value="LEAPFROG" ${b.estrategia === 'LEAPFROG' ? 'selected' : ''}>LEAPFROG (Pular)</option>
+                  <option value="PARADA_TOTAL" ${b.estrategia === 'PARADA_TOTAL' ? 'selected' : ''}>PARADA TOTAL</option>
+                </select>
+              </div>
             </div>
             <div class="grid grid-cols-3 gap-1.5">
               <div>
@@ -2090,10 +2244,31 @@
                 <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','torre_fim',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white">${makeOpts(b.torre_fim)}</select>
               </div>
               <div>
-                <span class="text-[9px] text-slate-400 block">Duração (15–180d)</span>
+                <span class="text-[9px] text-slate-400 block">Retenção (15–180d)</span>
                 <input type="number" min="15" max="180" value="${b.duracao_dias}" onchange="atualizarCampoBloqueioWhatIf('${b.id}','duracao_dias',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white font-mono" />
               </div>
             </div>
+        `;
+
+        const tipoSelectVal = (b.tipo === 'SUPRIMENTOS' || b.tipo === 'PROJETO') ? b.tipo : 'EMBARGO_FUNDIARIO';
+        return `
+          <div class="p-2.5 rounded-xl bg-slate-950 border ${cardBorder} space-y-2 text-[11px]">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-slate-200">#${idx + 1}</span>
+                ${badgeHtml}
+              </div>
+              <button type="button" onclick="removerBloqueioWhatIf('${b.id}')" class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">✕</button>
+            </div>
+            <div>
+              <span class="text-[9px] text-slate-400 block mb-0.5">Tipo de Impedimento</span>
+              <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','tipo',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-semibold">
+                <option value="EMBARGO_FUNDIARIO" ${tipoSelectVal === 'EMBARGO_FUNDIARIO' ? 'selected' : ''}>🚧 Embargo Fundiário / Ambiental (Faixa)</option>
+                <option value="SUPRIMENTOS" ${tipoSelectVal === 'SUPRIMENTOS' ? 'selected' : ''}>📦 Atraso de Suprimentos (Fornecimento Cliente)</option>
+                <option value="PROJETO" ${tipoSelectVal === 'PROJETO' ? 'selected' : ''}>📐 Atraso de Projeto Executivo / Engenharia</option>
+              </select>
+            </div>
+            ${corpoCampos}
           </div>`;
       }).join('');
     }
@@ -2151,8 +2326,13 @@
           tipo: b.tipo,
           torre_inicio: b.torre_inicio,
           torre_fim: b.torre_fim,
-          duracao_dias: parseInt(b.duracao_dias, 10) || 30,
-          estrategia: b.estrategia
+          duracao_dias: (b.tipo === 'SUPRIMENTOS' || b.tipo === 'PROJETO')
+            ? (parseInt(b.dias_retencao, 10) || 30)
+            : (parseInt(b.duracao_dias, 10) || 30),
+          estrategia: b.estrategia,
+          disciplina_retida: b.disciplina_retida || 'MONTAGEM',
+          dias_retencao: parseInt(b.dias_retencao, 10) || 30,
+          parcela_retida_pct: parseFloat(b.parcela_retida_pct) || 50
         }))
       };
 
@@ -2185,8 +2365,16 @@
         ? `Ganho de prazo vs. Inercial (+${wi.atraso_inercial_p80_dias}d)`
         : `Atraso adicional vs. Inercial (+${wi.atraso_inercial_p80_dias}d)`;
 
-      document.getElementById('wi-kpi-lances').textContent = `${wi.lances_retidos_qtd} lance(s) retido(s)`;
-      document.getElementById('wi-kpi-gargalo').textContent = `Gargalo: ${wi.novo_gargalo_cpm}`;
+      const qtdGates = Number(wi.gates_externos_qtd || 0);
+      const qtdLances = Number(wi.lances_retidos_qtd || 0);
+      if (qtdGates > 0 && qtdLances > 0) {
+        document.getElementById('wi-kpi-lances').textContent = `${qtdLances} lance(s) • ${qtdGates} gate(s)`;
+      } else if (qtdGates > 0) {
+        document.getElementById('wi-kpi-lances').textContent = `${qtdGates} gate(s) externo(s)`;
+      } else {
+        document.getElementById('wi-kpi-lances').textContent = `${qtdLances} lance(s) retido(s)`;
+      }
+      document.getElementById('wi-kpi-gargalo').textContent = `Gargalo: ${wi.gargalo_identificado || wi.novo_gargalo_cpm}`;
 
       const saldoEl = document.getElementById('wi-kpi-saldo');
       const saldoSubEl = document.getElementById('wi-kpi-saldo-sub');
@@ -2218,10 +2406,23 @@
       }
 
       const detLances = document.getElementById('wi-detalhe-lances');
-      if (wi.lances_retidos_detalhes && wi.lances_retidos_detalhes.length > 0) {
+      const temLances = wi.lances_retidos_detalhes && wi.lances_retidos_detalhes.length > 0;
+      const temGates = wi.gates_externos_detalhes && wi.gates_externos_detalhes.length > 0;
+      if (temLances || temGates) {
         detLances.classList.remove('hidden');
-        detLances.innerHTML = `<div class="font-bold text-amber-300">🚧 Lances de Lançamento (Ancoragem ↔ Ancoragem) Retidos (${wi.torres_embargadas_qtd} torres embargadas • ${wi.torres_adjacentes_atrito_qtd} adjacentes com -15% atrito):</div>` +
-          wi.lances_retidos_detalhes.map(l => `<div class="font-mono text-[11px] text-amber-100">• <b>${l.lance}</b> (${l.qtd_torres} torres) — ${l.motivo} • ${l.estrategia} • Retenção ${l.duracao_retencao_dias}d</div>`).join('');
+        let htmlDet = '';
+        if (temGates) {
+          htmlDet += `<div class="font-bold text-purple-300">📦 Gates Externos Ativos (Suprimentos / Projeto Executivo — Excusable Delay):</div>` +
+            wi.gates_externos_detalhes.map(g => {
+              const tag = g.tipo === 'SUPRIMENTOS' ? '[SUPRIMENTOS]' : '[PROJETO EXEC.]';
+              return `<div class="font-mono text-[11px] text-amber-100">• <b>${tag}</b> Disciplina: <b>${g.disciplina}</b> | Retenção: <b>${g.dias_retencao}d</b> | Parcela Retida: <b>${g.parcela_retida_pct}%</b> | Saldo Livre: ${g.saldo_livre_dias}d → Platô de Espera: <b>${g.plato_espera_dias}d</b> (Impacto Cascata: +${g.impacto_cascata_dias}d)</div>`;
+            }).join('');
+        }
+        if (temLances) {
+          htmlDet += `<div class="font-bold text-amber-300 ${temGates ? 'mt-2 pt-2 border-t border-amber-500/30' : ''}">🚧 Lances de Lançamento (Ancoragem ↔ Ancoragem) Retidos (${wi.torres_embargadas_qtd} torres embargadas • ${wi.torres_adjacentes_atrito_qtd} adjacentes com -15% atrito):</div>` +
+            wi.lances_retidos_detalhes.map(l => `<div class="font-mono text-[11px] text-amber-100">• <b>${l.lance}</b> (${l.qtd_torres} torres) — ${l.motivo} • ${l.estrategia} • Retenção ${l.duracao_retencao_dias}d</div>`).join('');
+        }
+        detLances.innerHTML = htmlDet;
       } else {
         detLances.classList.add('hidden');
       }
@@ -2236,7 +2437,7 @@
       const tMin = Date.parse(dtIni + 'T00:00:00Z');
       const tMax = Date.parse(dtFimMax + 'T00:00:00Z') + (10 * 86400000);
 
-      const W = 940, H = 348, padL = 58, padR = 64, padT = 48, padB = 46;
+      const W = 940, H = 378, padL = 58, padR = 64, padT = 76, padB = 46;
       const plotW = W - padL - padR, plotH = H - padT - padB;
       const xTime = (iso) => padL + Math.max(0, Math.min(1, (Date.parse(iso + 'T00:00:00Z') - tMin) / Math.max(1, tMax - tMin))) * plotW;
       const yPos = (pct) => padT + plotH - (Math.max(0, Math.min(100, pct)) / 100.0) * plotH;
@@ -2264,6 +2465,34 @@
       const xWi100 = xTime(wi.data_termino_p80);
       const y100 = yPos(100);
 
+      // Anti-colisão em 3 Faixas Verticais (Staggered Lanes) + Detecção Dinâmica de Proximidade (< 95px)
+      const yFaixa1Bl = y100 - 12;          // Faixa 1 (Inferior): BL
+      const yFaixa2Inerc = y100 - 30;       // Faixa 2 (Intermediária, +18px): Inerc
+      const yFaixa3WiText = y100 - 48;      // Faixa 3 (Superior, +36px): What-if pill
+
+      const distWiInerc = Math.abs(xWi100 - xIn100);
+      const inercAnchor = (distWiInerc < 95 && xWi100 >= xIn100) ? 'end' : 'middle';
+      const xInercTxt = inercAnchor === 'end' ? (xIn100 - 6) : xIn100;
+
+      const wiLabelTxt = `What-if: ${fmtD(wi.data_termino_p80)}`;
+      const pillW = Math.max(124, wiLabelTxt.length * 6.8 + 14);
+      const pillH = 19;
+      const pillY = yFaixa3WiText - 13;
+      let pillX;
+      if (distWiInerc < 95 && xWi100 > xIn100 && (xWi100 + pillW) <= (W - 8)) {
+        pillX = xWi100 - 6;
+      } else if ((xWi100 + pillW / 2) > (W - 8)) {
+        pillX = xWi100 - pillW + 8;
+      } else {
+        pillX = xWi100 - pillW / 2;
+      }
+      pillX = Math.max(padL, Math.min(W - pillW - 6, pillX));
+
+      // Anti-colisão também nos rótulos inferiores do eixo X
+      const distXWiBl = Math.abs(xWi100 - xBl100);
+      const yAxisWi = distXWiBl < 68 ? (padT + plotH + 34) : (padT + plotH + 20);
+      const wiAxisAnchor = xWi100 > (W - padR - 45) ? 'end' : 'middle';
+
       document.getElementById('svg-what-if-container').innerHTML = `
         <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">
           <defs>
@@ -2274,21 +2503,32 @@
           </defs>
           ${grid}
           <line x1="${xBl100.toFixed(1)}" y1="${y100}" x2="${xBl100.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-dasharray="3,3" opacity="0.7" />
-          <line x1="${xIn100.toFixed(1)}" y1="${y100}" x2="${xIn100.toFixed(1)}" y2="${padT + plotH}" stroke="#fb7185" stroke-dasharray="3,3" opacity="0.8" />
+          <line x1="${xIn100.toFixed(1)}" y1="${y100}" x2="${xIn100.toFixed(1)}" y2="${padT + plotH}" stroke="#f43f5e" stroke-dasharray="3,3" opacity="0.8" />
           <line x1="${xWi100.toFixed(1)}" y1="${y100}" x2="${xWi100.toFixed(1)}" y2="${padT + plotH}" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="3,3" />
           <polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="${ptsBl}" />
           <polyline fill="none" stroke="#10b981" stroke-width="3.2" points="${ptsReal}" />
-          <polyline fill="none" stroke="#fb7185" stroke-width="2.4" stroke-dasharray="6,4" points="${ptsIn}" />
+          <polyline fill="none" stroke="#f43f5e" stroke-width="2.4" stroke-dasharray="6,4" points="${ptsIn}" />
           <polyline fill="none" stroke="url(#wiGrad)" stroke-width="3.6" points="${ptsWi}" />
+
+          <!-- Linhas guia verticais finas ligando os marcadores às Faixas 2 e 3 -->
+          <line x1="${xIn100.toFixed(1)}" y1="${(y100 - 5).toFixed(1)}" x2="${xIn100.toFixed(1)}" y2="${(yFaixa2Inerc + 3).toFixed(1)}" stroke="#f43f5e" stroke-width="1" stroke-dasharray="2,2" opacity="0.75" />
+          <line x1="${xWi100.toFixed(1)}" y1="${(y100 - 6).toFixed(1)}" x2="${xWi100.toFixed(1)}" y2="${(pillY + pillH).toFixed(1)}" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="2,2" opacity="0.9" />
+
           <circle cx="${xBl100.toFixed(1)}" cy="${y100}" r="4.5" fill="#38bdf8" />
-          <circle cx="${xIn100.toFixed(1)}" cy="${y100}" r="4.5" fill="#fb7185" />
+          <circle cx="${xIn100.toFixed(1)}" cy="${y100}" r="4.5" fill="#f43f5e" />
           <circle cx="${xWi100.toFixed(1)}" cy="${y100}" r="6" fill="#fbbf24" stroke="#020617" stroke-width="2" />
-          <text x="${(xBl100 - 6).toFixed(1)}" y="${y100 - 12}" text-anchor="end" fill="#38bdf8" font-size="10" font-family="monospace" font-weight="bold">BL: ${fmtD(cc.marcos_100pct.baseline)}</text>
-          <text x="${xIn100.toFixed(1)}" y="${y100 - 27}" text-anchor="middle" fill="#fb7185" font-size="10" font-family="monospace" font-weight="bold">Inerc: ${fmtD(cc.marcos_100pct.inercial_p80)}</text>
-          <text x="${(xWi100 - 8).toFixed(1)}" y="${y100 - 12}" text-anchor="end" fill="#fbbf24" font-size="10.5" font-family="monospace" font-weight="bold">What-If: ${fmtD(wi.data_termino_p80)}</text>
+
+          <!-- Faixa 1 (Inferior): BL -->
+          <text x="${(xBl100 - 6).toFixed(1)}" y="${yFaixa1Bl.toFixed(1)}" text-anchor="end" fill="#38bdf8" font-size="10" font-family="monospace" font-weight="bold">BL: ${fmtD(cc.marcos_100pct.baseline)}</text>
+          <!-- Faixa 2 (Intermediária, +18px): Inerc -->
+          <text x="${xInercTxt.toFixed(1)}" y="${yFaixa2Inerc.toFixed(1)}" text-anchor="${inercAnchor}" fill="#f43f5e" font-size="10" font-family="monospace" font-weight="bold">Inerc: ${fmtD(cc.marcos_100pct.inercial_p80)}</text>
+          <!-- Faixa 3 (Superior, +36px): What-if em badge/pill opaco -->
+          <rect x="${pillX.toFixed(1)}" y="${pillY.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH}" rx="5" fill="#0b1220" stroke="#fbbf24" stroke-opacity="0.75" stroke-width="1" />
+          <text x="${(pillX + pillW / 2).toFixed(1)}" y="${yFaixa3WiText.toFixed(1)}" text-anchor="middle" fill="#fbbf24" font-size="10.2" font-family="monospace" font-weight="bold">${wiLabelTxt}</text>
+
           <text x="${xBl100.toFixed(1)}" y="${padT + plotH + 20}" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-family="monospace">${fmtD(cc.marcos_100pct.baseline)}</text>
-          <text x="${xIn100.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="middle" fill="#fb7185" font-size="9.5" font-family="monospace">${fmtD(cc.marcos_100pct.inercial_p80)}</text>
-          <text x="${(xWi100 - 4).toFixed(1)}" y="${padT + plotH + 20}" text-anchor="end" fill="#fbbf24" font-size="9.5" font-weight="bold" font-family="monospace">${fmtD(wi.data_termino_p80)}</text>
+          <text x="${xIn100.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="middle" fill="#f43f5e" font-size="9.5" font-family="monospace">${fmtD(cc.marcos_100pct.inercial_p80)}</text>
+          <text x="${(wiAxisAnchor === 'end' ? xWi100 - 4 : xWi100).toFixed(1)}" y="${yAxisWi}" text-anchor="${wiAxisAnchor}" fill="#fbbf24" font-size="9.5" font-weight="bold" font-family="monospace">${fmtD(wi.data_termino_p80)}</text>
         </svg>`;
     }
 
@@ -2306,6 +2546,460 @@
       document.getElementById('rev-motivo').value =
         `Cenário What-If promovido pelo Gestor: Fund=${p.mult_fundacao_pct}%, Mont=${p.mult_montagem_pct}%, Lanc=${p.mult_lancamento_pct}%, Paralelismo=${p.fator_paralelismo}, Clima=${p.fator_clima_pct}%, Embargos=${p.bloqueios.length} (${wi.lances_retidos_qtd} lances retidos). Novo Gargalo: ${wi.novo_gargalo_cpm}. Saldo Líquido: ${formatBRL(wi.saldo_financeiro_liquido_brl)}.`;
       switchTab('tab-governanca');
+    }
+
+    // =========================================================================
+    // FASE 1 v2.1 — GANTT EXECUTIVO COMPARATIVO (SOMENTE LEITURA SOBRE EAP)
+    // =========================================================================
+    window.ganttGovState = {
+      visao: 'GANTT',
+      gruposAbertos: { CIVIL: true, MONTAGEM: true, LANCAMENTO: true }
+    };
+
+    function alternarVisaoEapGov(visao) {
+      window.ganttGovState.visao = visao;
+      const btnTab = document.getElementById('btn-gov-view-tabela');
+      const btnGantt = document.getElementById('btn-gov-view-gantt');
+      const wrapTab = document.getElementById('gov-eap-tabela-wrapper');
+      const wrapGantt = document.getElementById('gov-eap-gantt-wrapper');
+      const ctrlZoom = document.getElementById('gantt-controles-zoom');
+
+      if (visao === 'GANTT') {
+        btnGantt.className = 'px-3.5 py-1.5 rounded-lg font-bold bg-sky-500 text-slate-950 shadow transition';
+        btnTab.className = 'px-3.5 py-1.5 rounded-lg font-bold text-slate-300 hover:text-white transition';
+        wrapGantt.classList.remove('hidden');
+        wrapTab.classList.add('hidden');
+        if (ctrlZoom) ctrlZoom.classList.remove('hidden');
+      } else {
+        btnTab.className = 'px-3.5 py-1.5 rounded-lg font-bold bg-sky-500 text-slate-950 shadow transition';
+        btnGantt.className = 'px-3.5 py-1.5 rounded-lg font-bold text-slate-300 hover:text-white transition';
+        wrapTab.classList.remove('hidden');
+        wrapGantt.classList.add('hidden');
+        if (ctrlZoom) ctrlZoom.classList.add('hidden');
+      }
+      renderizarEapEGanttGov();
+    }
+
+    function toggleAccordionGantt(grupoKey) {
+      window.ganttGovState.gruposAbertos[grupoKey] = !window.ganttGovState.gruposAbertos[grupoKey];
+      renderizarGanttExecutivo();
+    }
+
+    function toggleTodosAccordionsGantt(abrir) {
+      window.ganttGovState.gruposAbertos = { CIVIL: abrir, MONTAGEM: abrir, LANCAMENTO: abrir };
+      renderizarGanttExecutivo();
+    }
+
+    function _parseIsoUTC(iso) {
+      if (!iso) return null;
+      return Date.parse(iso + 'T00:00:00Z');
+    }
+
+    function _addDaysUTC(ms, dias) {
+      return ms + Math.round(dias) * 86400000;
+    }
+
+    function _fmtIsoCurtaBR(ms) {
+      if (!ms) return '-';
+      const d = new Date(ms);
+      const dd = String(d.getUTCDate()).padStart(2, '0');
+      const mn = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][d.getUTCMonth()];
+      const yy = String(d.getUTCFullYear()).slice(2);
+      return `${dd}/${mn}/${yy}`;
+    }
+
+    function _obterSpiDisciplina(uid) {
+      const spiGlobal = Math.max(0.60, Math.min(1.10, Number((cockpitData && cockpitData.kpis_tempo_real && cockpitData.kpis_tempo_real.spi) || 0.959)));
+      const escopos = (cockpitData && cockpitData.curva_s && cockpitData.curva_s.escopos) || {};
+      let key = 'GLOBAL';
+      if (uid >= 62 && uid <= 74) key = 'FUNDACAO';
+      else if (uid >= 75 && uid <= 81) key = 'MONTAGEM';
+      else if (uid >= 82 && uid <= 92) key = 'LANCAMENTO';
+      const esc = escopos[key];
+      if (esc && Number(esc.planejado_no_corte_pct || 0) >= 5 && Number(esc.avanco_atual_pct || 0) > 0) {
+        const spiCalc = Number(esc.avanco_atual_pct) / Number(esc.planejado_no_corte_pct);
+        return Math.max(0.60, Math.min(1.10, spiCalc));
+      }
+      return spiGlobal;
+    }
+
+    function _enriquecerPacotesGantt() {
+      const pkgs = (cockpitData && cockpitData.pacotes_cronograma) ? cockpitData.pacotes_cronograma : [];
+      const ccGlobal = (cockpitData && cockpitData.curva_s && cockpitData.curva_s.escopos && cockpitData.curva_s.escopos.GLOBAL && cockpitData.curva_s.escopos.GLOBAL.curva_continua)
+        ? cockpitData.curva_s.escopos.GLOBAL.curva_continua
+        : null;
+      const dataCorteIso = (ccGlobal && ccGlobal.data_corte) ? ccGlobal.data_corte : '2023-06-15';
+      const inercialP80Iso = (ccGlobal && ccGlobal.marcos_100pct && ccGlobal.marcos_100pct.inercial_p80)
+        ? ccGlobal.marcos_100pct.inercial_p80
+        : ((cockpitData && cockpitData.monte_carlo && cockpitData.monte_carlo.percentis && cockpitData.monte_carlo.percentis.P80 && cockpitData.monte_carlo.percentis.P80.data_termino_projetada) || '2023-11-01');
+      const atrasoP80Oficial = Number((cockpitData && cockpitData.monte_carlo && cockpitData.monte_carlo.percentis && cockpitData.monte_carlo.percentis.P80 && cockpitData.monte_carlo.percentis.P80.atraso_dias) || 0);
+
+      const corteMs = _parseIsoUTC(dataCorteIso);
+      const inercialP80Ms = _parseIsoUTC(inercialP80Iso);
+
+      // Desvio oficial ancorado na data de término Inercial P80 da Curva S (ex: 01/Nov/23 -> +22d sobre 10/Out/23)
+      const pkg61 = pkgs.find(x => x.uid_ms_project === 61);
+      const fimBl61Ms = _parseIsoUTC((pkg61 && pkg61.data_fim_planejada) || '2023-10-10');
+      const desvioGlobalDias = atrasoP80Oficial <= 0.1
+        ? 0
+        : Math.max(1, Math.round((inercialP80Ms - fimBl61Ms) / 86400000));
+
+      // Parâmetros de disciplina para escalonamento sequencial coerente (sem distorção histórica)
+      const discMeta = {
+        CIVIL: { minUid: 63, maxUid: 74, desvioDisc: Math.max(0, Math.round(desvioGlobalDias * 0.95)) },
+        MONTAGEM: { minUid: 76, maxUid: 81, desvioDisc: desvioGlobalDias },
+        LANCAMENTO: { minUid: 83, maxUid: 89, desvioDisc: desvioGlobalDias },
+        COMISSIONAMENTO: { minUid: 91, maxUid: 92, desvioDisc: Math.max(0, Math.round(atrasoP80Oficial)) }
+      };
+
+      const discBounds = {};
+      Object.keys(discMeta).forEach(k => {
+        const m = discMeta[k];
+        const filhos = pkgs.filter(x => !x.eh_resumo_eap && x.uid_ms_project >= m.minUid && x.uid_ms_project <= m.maxUid);
+        const fims = filhos.map(x => _parseIsoUTC(x.data_fim_planejada) || corteMs);
+        const maxFimBl = fims.length ? Math.max(...fims) : corteMs;
+        const minFimBl = fims.length ? Math.min(...fims) : corteMs;
+        discBounds[k] = {
+          minFimBl,
+          maxFimBl,
+          capTendMs: k === 'COMISSIONAMENTO' || k === 'LANCAMENTO'
+            ? (atrasoP80Oficial <= 0.1 ? maxFimBl : inercialP80Ms)
+            : _addDaysUTC(maxFimBl, m.desvioDisc)
+        };
+      });
+
+      function _grupoDiscDeUid(uid) {
+        if (uid >= 63 && uid <= 74) return 'CIVIL';
+        if (uid >= 76 && uid <= 81) return 'MONTAGEM';
+        if (uid >= 83 && uid <= 89) return 'LANCAMENTO';
+        if (uid >= 91 && uid <= 92) return 'COMISSIONAMENTO';
+        return null;
+      }
+
+      // 1. Cálculo coerente dos sub-pacotes individuais (somente leitura, sem mutar cockpitData)
+      const enriched = pkgs.map(p => {
+        const iniMs = _parseIsoUTC(p.data_inicio_planejada) || corteMs;
+        const fimBlMs = _parseIsoUTC(p.data_fim_planejada) || iniMs;
+        const avanco = Number(p.avanco_fisico_pct || 0);
+        const folga = Number(p.folga_total_dias ?? 0);
+        const spiDisc = _obterSpiDisciplina(p.uid_ms_project);
+
+        let fimTendMs = fimBlMs;
+        if (!p.eh_resumo_eap) {
+          const gKey = _grupoDiscDeUid(p.uid_ms_project);
+          if (avanco >= 99.9 || desvioGlobalDias <= 0 || !gKey) {
+            fimTendMs = fimBlMs;
+          } else if (gKey === 'COMISSIONAMENTO') {
+            // Marco final de comissionamento/entrega (IDs 91 e 92) converge exatamente em inercialP80Ms (01/Nov/23 -> +17d sobre 15/Out/23)
+            fimTendMs = Math.max(fimBlMs, inercialP80Ms);
+          } else {
+            const m = discMeta[gKey];
+            const b = discBounds[gKey];
+            const spanDisc = Math.max(1, b.maxFimBl - b.minFimBl);
+            const posSeq = Math.max(0, Math.min(1, (fimBlMs - b.minFimBl) / spanDisc));
+            // Escalonamento progressivo: pacotes iniciais absorvem parcela menor (25% -> 100%) garantindo ordem cronológica
+            const fatorSeq = 0.25 + 0.75 * posSeq;
+            let desvioPacote = Math.round(m.desvioDisc * fatorSeq);
+            if (folga > 0) {
+              desvioPacote = Math.max(0, desvioPacote - folga);
+            }
+            // Garante que nenhum sub-pacote filho ultrapasse o teto projetado do grupo pai nem 01/Nov/23
+            fimTendMs = Math.min(inercialP80Ms, b.capTendMs, Math.max(fimBlMs, _addDaysUTC(fimBlMs, desvioPacote)));
+          }
+        }
+        const deslocDias = avanco >= 99.9 ? 0 : Math.max(0, Math.round((fimTendMs - fimBlMs) / 86400000));
+        return { ...p, _iniMs: iniMs, _fimBlMs: fimBlMs, _fimTendMs: fimTendMs, _deslocDias: deslocDias, _avanco: avanco, _folga: folga, _spiDisc: spiDisc };
+      });
+
+      // 2. Roll-up Bottom-Up dos Macro-Resumos (CIVIL, MONTAGEM, LANÇAMENTO, COMISSIONAMENTO) e Resumo Geral (ID 61)
+      const rollupRange = (uidMin, uidMax) => {
+        const filhos = enriched.filter(x => !x.eh_resumo_eap && x.uid_ms_project >= uidMin && x.uid_ms_project <= uidMax);
+        if (!filhos.length) return null;
+        const maxTend = Math.max(...filhos.map(f => f._fimTendMs));
+        const mediaAv = filhos.reduce((acc, f) => acc + f._avanco, 0) / filhos.length;
+        return { maxTend, mediaAv };
+      };
+      const mapRes = { 62: [63, 74], 75: [76, 81], 82: [83, 92], 90: [91, 92], 61: [63, 92] };
+      enriched.forEach(p => {
+        if (p.eh_resumo_eap && mapRes[p.uid_ms_project]) {
+          const [a, b] = mapRes[p.uid_ms_project];
+          const r = rollupRange(a, b);
+          if (r) {
+            if (p.uid_ms_project === 61 || p.uid_ms_project === 82) {
+              // Ancoragem exata na data Inercial P80 oficial da Curva S (ex: 01/Nov/23 -> +22d)
+              p._fimTendMs = atrasoP80Oficial <= 0.1 ? p._fimBlMs : Math.max(p._fimBlMs, r.maxTend, inercialP80Ms);
+            } else {
+              p._fimTendMs = Math.max(p._fimBlMs, r.maxTend);
+            }
+            p._deslocDias = Math.max(0, Math.round((p._fimTendMs - p._fimBlMs) / 86400000));
+            if (p._avanco <= 0) p._avanco = r.mediaAv;
+          }
+        }
+      });
+
+      return { enriched, dataCorteIso, corteMs, inercialP80Iso, inercialP80Ms };
+    }
+
+    function _badgeFolgaCpmHtml(p) {
+      if (p.eh_resumo_eap) {
+        return `<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 font-mono text-[10px] whitespace-nowrap">Resumo</span>`;
+      }
+      const f = p._folga;
+      if (f <= 0) {
+        return `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/50 font-bold text-[10px] whitespace-nowrap">0d 🔴</span>`;
+      }
+      if (f <= 5) {
+        return `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/50 font-bold text-[10px] whitespace-nowrap">${f}d 🟡</span>`;
+      }
+      return `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-semibold text-[10px] whitespace-nowrap">Folga ${f}d 🟢</span>`;
+    }
+
+    function renderizarEapEGanttGov() {
+      if (!cockpitData || !cockpitData.pacotes_cronograma) return;
+      renderizarGanttExecutivo();
+      renderizarTabelaEapGov();
+    }
+
+    function renderizarTabelaEapGov() {
+      const tbody = document.getElementById('gov-eap-tabela-body');
+      if (!tbody) return;
+      const somenteCpm = Boolean((document.getElementById('gantt-filtro-cpm') || {}).checked);
+      const { enriched } = _enriquecerPacotesGantt();
+      const filtrados = somenteCpm ? enriched.filter(p => p.eh_resumo_eap || p._folga <= 0) : enriched;
+
+      tbody.innerHTML = filtrados.map(p => `
+        <tr class="${p.eh_resumo_eap ? 'bg-slate-800/75 border-l-4 border-sky-400' : 'hover:bg-slate-800/40'}">
+          <td class="py-2 px-2.5 font-mono font-bold text-sky-300">${p.uid_ms_project}</td>
+          <td class="py-2 px-2.5 ${p.eh_resumo_eap ? 'font-extrabold text-amber-200' : 'font-semibold text-white'}">${p.nome_pacote}</td>
+          <td class="py-2 px-2.5">${_badgeFolgaCpmHtml(p)}</td>
+          <td class="py-2 px-2.5 font-mono text-slate-300">${_fmtIsoCurtaBR(p._iniMs)}</td>
+          <td class="py-2 px-2.5 font-mono text-sky-300">${_fmtIsoCurtaBR(p._fimBlMs)}</td>
+          <td class="py-2 px-2.5 font-mono ${p._deslocDias > 0 ? 'text-rose-300 font-bold' : 'text-emerald-300'}">${_fmtIsoCurtaBR(p._fimTendMs)}</td>
+          <td class="py-2 px-2.5 font-mono font-bold ${p._deslocDias > 0 ? 'text-rose-400' : 'text-emerald-400'}">${p._deslocDias > 0 ? '+' + p._deslocDias + 'd' : 'No Prazo'}</td>
+          <td class="py-2 px-2.5 font-mono font-bold text-white">${p._avanco.toFixed(1)}%</td>
+        </tr>`).join('');
+    }
+
+    function renderizarGanttExecutivo() {
+      const canvas = document.getElementById('gov-gantt-canvas');
+      if (!canvas) return;
+      const somenteCpm = Boolean((document.getElementById('gantt-filtro-cpm') || {}).checked);
+      const zoom = (document.getElementById('gantt-zoom-select') || {}).value || 'FIT';
+      const { enriched, corteMs } = _enriquecerPacotesGantt();
+      if (!enriched.length) {
+        canvas.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">Nenhum pacote EAP carregado.</div>';
+        return;
+      }
+
+      // Intervalo temporal global (Set/2022 até max(fim_tendencia) + 18 dias de margem)
+      const minMs = Date.parse('2022-09-01T00:00:00Z');
+      const maxTendMs = Math.max(...enriched.map(p => Math.max(p._fimBlMs, p._fimTendMs)));
+      const maxDateObj = new Date(_addDaysUTC(maxTendMs, 22));
+      const maxMs = Date.UTC(maxDateObj.getUTCFullYear(), maxDateObj.getUTCMonth() + 1, 1);
+      const spanMs = Math.max(1, maxMs - minMs);
+      const pctX = (ms) => Math.max(0, Math.min(100, ((ms - minMs) / spanMs) * 100));
+      const cortePct = pctX(corteMs);
+
+      // Meses da régua temporal (Meses/Anos)
+      const meses = [];
+      let cur = new Date(minMs);
+      const nomesMes = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+      while (cur.getTime() < maxMs) {
+        const mStart = cur.getTime();
+        const next = new Date(Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() + 1, 1));
+        const mEnd = Math.min(next.getTime(), maxMs);
+        meses.push({
+          label: `${nomesMes[cur.getUTCMonth()]}/${String(cur.getUTCFullYear()).slice(2)}`,
+          leftPct: pctX(mStart),
+          widthPct: pctX(mEnd) - pctX(mStart)
+        });
+        cur = next;
+      }
+
+      const timelineMinWidthStyle = zoom === 'MONTHLY'
+        ? `min-width: ${Math.max(1500, meses.length * 115)}px;`
+        : 'min-width: 620px; width: 100%;';
+
+      // Agrupamento nos 3 Macro-Resumos (CIVIL, MONTAGEM, LANÇAMENTO) + Projeto Global (uid 61)
+      const macroGlobal = enriched.find(p => p.uid_ms_project === 61);
+      const grupos = [
+        {
+          key: 'CIVIL',
+          titulo: 'CIVIL (Fundações, Faixa, Acessos & Solo)',
+          resumo: enriched.find(p => p.uid_ms_project === 62),
+          itens: enriched.filter(p => !p.eh_resumo_eap && p.uid_ms_project >= 63 && p.uid_ms_project <= 74)
+        },
+        {
+          key: 'MONTAGEM',
+          titulo: 'MONTAGEM (Autoportantes & Estaiadas GNEL)',
+          resumo: enriched.find(p => p.uid_ms_project === 75),
+          itens: enriched.filter(p => !p.eh_resumo_eap && p.uid_ms_project >= 76 && p.uid_ms_project <= 81)
+        },
+        {
+          key: 'LANCAMENTO',
+          titulo: 'LANÇAMENTO (Cabos, Travessias & Comissionamento)',
+          resumo: enriched.find(p => p.uid_ms_project === 82),
+          itens: enriched.filter(p => p.uid_ms_project >= 83 && p.uid_ms_project <= 92 && !p.eh_resumo_eap)
+        }
+      ];
+
+      const gridLinesHtml = meses.map(m =>
+        `<div class="absolute top-0 bottom-0 border-l border-slate-800/70 pointer-events-none" style="left:${m.leftPct.toFixed(3)}%"></div>`
+      ).join('');
+
+      const cutlineHtml = `<div class="absolute top-0 bottom-0 border-l-2 border-dashed border-emerald-400/90 pointer-events-none z-10" style="left:${cortePct.toFixed(3)}%"></div>`;
+
+      function renderBarRow(p, isSummary = false) {
+        const blLeft = pctX(p._iniMs);
+        const blRight = pctX(p._fimBlMs);
+        const blW = Math.max(0.6, blRight - blLeft);
+
+        const concluido = p._avanco >= 99.9;
+        const tendRight = concluido ? blRight : Math.max(blRight, pctX(p._fimTendMs));
+        const totalBarW = Math.max(0.6, tendRight - blLeft);
+        const isAtraso = !concluido && p._deslocDias > 0;
+
+        let greenLeft = blLeft, greenW = 0;
+        let amberLeft = blLeft, amberW = 0;
+        let redLeft = blRight, redW = 0;
+
+        if (concluido) {
+          // 100% concluído: barra inferior 100% verde encerrando em fim_bl, sem hachurado e sem +Xd
+          greenLeft = blLeft;
+          greenW = blW;
+        } else if (p._avanco > 0) {
+          // 0 < avanco < 100: verde = exatos avanco_pct% do comprimento total da barra inferior
+          greenLeft = blLeft;
+          greenW = Math.max(0.4, totalBarW * (p._avanco / 100.0));
+          const greenRight = greenLeft + greenW;
+          // Âmbar apenas no saldo restante dentro da baseline
+          amberLeft = greenRight;
+          const amberRight = Math.max(greenRight, Math.min(blRight, tendRight));
+          amberW = Math.max(0, amberRight - amberLeft);
+          // Vermelho hachurado apenas no trecho que ultrapassa fim_bl
+          redLeft = Math.max(greenRight, blRight);
+          redW = Math.max(0, tendRight - redLeft);
+        } else {
+          // avanco == 0: sem parcela verde; âmbar na baseline + vermelho hachurado apenas no trecho que ultrapassa fim_bl
+          amberLeft = blLeft;
+          amberW = blW;
+          redLeft = blRight;
+          redW = Math.max(0, tendRight - blRight);
+        }
+
+        const nomeEsc = String(p.nome_pacote || '').replace(/"/g, '&quot;');
+        const tooltip = `${p.uid_ms_project} — ${p.nome_pacote}\n` +
+          `Baseline: ${_fmtIsoCurtaBR(p._iniMs)} → ${_fmtIsoCurtaBR(p._fimBlMs)} (${p.duracao_dias}d)\n` +
+          `Realizado: ${p._avanco.toFixed(1)}% | SPI Disc.: ${(p._spiDisc || 0.959).toFixed(3)} | Término Projetado: ${_fmtIsoCurtaBR(p._fimTendMs)}\n` +
+          `Desvio vs Baseline: ${isAtraso ? '+' + p._deslocDias + ' dias' : 'No Prazo'} | Folga CPM: ${p._folga}d`;
+
+        return `
+          <div class="flex border-b border-slate-800/75 ${isSummary ? 'bg-slate-900/90' : 'hover:bg-slate-900/50'} transition-colors" title="${tooltip.replace(/"/g, '&quot;')}">
+            <!-- STICKY LEFT COLUMN (+45px -> 385px) -->
+            <div class="gantt-sticky-col w-[385px] min-w-[385px] max-w-[385px] px-3 py-2 flex items-center justify-between gap-2 border-r border-slate-800 ${isSummary ? 'bg-slate-900' : 'bg-slate-950'}">
+              <div class="min-w-0 flex items-center gap-2">
+                <span class="font-mono text-[10px] font-bold ${isSummary ? 'text-amber-300' : 'text-sky-400'} shrink-0 w-6">${p.uid_ms_project}</span>
+                <span title="${p.uid_ms_project} — ${nomeEsc}" class="truncate text-[11px] ${isSummary ? 'font-extrabold text-amber-200' : 'font-medium text-slate-200'}">${p.nome_pacote}</span>
+              </div>
+              <div class="shrink-0">${_badgeFolgaCpmHtml(p)}</div>
+            </div>
+
+            <!-- TIMELINE BARS (DUPLAS) -->
+            <div class="relative flex-1 h-11 flex flex-col justify-center" style="${timelineMinWidthStyle}">
+              ${gridLinesHtml}
+              ${cutlineHtml}
+
+              <!-- Barra Superior Fina: Baseline Azul (#38bdf8) -->
+              <div class="absolute h-[5px] rounded-full bg-sky-400/90 shadow-sm" style="top: 8px; left:${blLeft.toFixed(3)}%; width:${blW.toFixed(3)}%;"></div>
+
+              <!-- Barra Inferior Espessa: Verde Executado (#10b981) -->
+              ${greenW > 0 ? `<div class="absolute h-[12px] rounded-l-sm ${amberW === 0 && redW === 0 ? 'rounded-r-sm' : ''} bg-emerald-500 shadow" style="top: 18px; left:${greenLeft.toFixed(3)}%; width:${greenW.toFixed(3)}%;"></div>` : ''}
+
+              <!-- Barra Inferior Espessa: Saldo Projetado Dentro da Baseline (Âmbar) -->
+              ${amberW > 0 ? `<div class="absolute h-[12px] ${greenW === 0 ? 'rounded-l-sm' : ''} ${redW === 0 ? 'rounded-r-sm' : ''} gantt-hatch-amber" style="top: 18px; left:${amberLeft.toFixed(3)}%; width:${amberW.toFixed(3)}%;"></div>` : ''}
+
+              <!-- Barra Inferior Espessa: Trecho de Atraso além de fim_bl (Hachurado Vermelho) -->
+              ${redW > 0 ? `<div class="absolute h-[12px] ${greenW === 0 && amberW === 0 ? 'rounded-l-sm' : ''} rounded-r-sm gantt-hatch-red" style="top: 18px; left:${redLeft.toFixed(3)}%; width:${redW.toFixed(3)}%;"></div>` : ''}
+
+              <!-- Selo +Xd quando ultrapassa a Baseline -->
+              ${isAtraso ? `<span class="absolute text-[9.5px] font-mono font-extrabold text-rose-300 bg-rose-950/90 border border-rose-500/50 px-1 rounded leading-tight whitespace-nowrap z-10" style="top: 17px; left:calc(${Math.min(94, tendRight).toFixed(3)}% + 4px);">+${p._deslocDias}d</span>` : ''}
+            </div>
+          </div>`;
+      }
+
+      // Cabeçalho Sticky (Régua Temporal Meses/Anos + Selo da Data de Corte)
+      const headerHtml = `
+        <div class="flex sticky top-0 z-30 border-b border-slate-700 bg-slate-950">
+          <div class="gantt-sticky-corner w-[385px] min-w-[385px] max-w-[385px] px-3 py-2.5 border-r border-slate-700 bg-slate-950 flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-white uppercase tracking-wider">ID • Pacote EAP (.mpp)</span>
+            <span class="text-[10px] font-bold text-slate-400 uppercase">Folga CPM</span>
+          </div>
+          <div class="relative flex-1 h-11 bg-slate-950/95" style="${timelineMinWidthStyle}">
+            ${meses.map(m => `
+              <div class="absolute top-0 bottom-0 border-l border-slate-800 px-1.5 flex items-end pb-1.5 text-[10px] font-mono font-bold text-slate-400 overflow-hidden whitespace-nowrap" style="left:${m.leftPct.toFixed(3)}%; width:${m.widthPct.toFixed(3)}%;">
+                ${m.label}
+              </div>`).join('')}
+            <div class="absolute top-0 bottom-0 border-l-2 border-dashed border-emerald-400 z-20" style="left:${cortePct.toFixed(3)}%">
+              <span class="absolute top-0.5 -translate-x-1/2 px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-400 text-emerald-300 font-mono font-bold text-[9px] whitespace-nowrap shadow">
+                Corte: ${_fmtIsoCurtaBR(corteMs)}
+              </span>
+            </div>
+          </div>
+        </div>`;
+
+      // Corpo com Macro Global + 3 Accordions Retráteis (CIVIL, MONTAGEM, LANÇAMENTO)
+      let bodyHtml = '';
+      if (macroGlobal) {
+        bodyHtml += renderBarRow(macroGlobal, true);
+      }
+
+      grupos.forEach(g => {
+        const itensVisiveis = somenteCpm ? g.itens.filter(p => p._folga <= 0) : g.itens;
+        const aberto = Boolean(window.ganttGovState.gruposAbertos[g.key]);
+        const qtdCrit = g.itens.filter(p => p._folga <= 0).length;
+        const res = g.resumo;
+        const resBlLeft = res ? pctX(res._iniMs) : 0;
+        const resBlW = res ? Math.max(1, pctX(res._fimBlMs) - resBlLeft) : 0;
+        const resTendRight = res ? pctX(res._fimTendMs) : 0;
+
+        bodyHtml += `
+          <div onclick="toggleAccordionGantt('${g.key}')" class="flex border-b border-slate-700/80 bg-slate-900/95 hover:bg-slate-800/90 cursor-pointer select-none">
+            <div class="gantt-sticky-col w-[385px] min-w-[385px] max-w-[385px] px-3 py-2 flex items-center justify-between gap-2 border-r border-slate-700 bg-slate-900">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-sky-400 font-bold text-xs w-3">${aberto ? '▼' : '▶'}</span>
+                <span title="${g.titulo}" class="font-extrabold text-[11px] text-white uppercase tracking-wide truncate">${g.titulo}</span>
+              </div>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono text-[10px] shrink-0">
+                ${itensVisiveis.length} itens • ${qtdCrit} CPM
+              </span>
+            </div>
+            <div class="relative flex-1 h-9 flex items-center" style="${timelineMinWidthStyle}">
+              ${gridLinesHtml}
+              ${cutlineHtml}
+              ${res ? `
+                <div class="absolute h-[5px] rounded-full bg-sky-400/70" style="top: 10px; left:${resBlLeft.toFixed(3)}%; width:${resBlW.toFixed(3)}%;"></div>
+                <div class="absolute h-[6px] rounded-full ${res._deslocDias > 0 ? 'bg-rose-500/80' : 'bg-emerald-500/80'}" style="top: 19px; left:${resBlLeft.toFixed(3)}%; width:${Math.max(1, resTendRight - resBlLeft).toFixed(3)}%;"></div>
+                ${res._deslocDias > 0 ? `<span class="absolute text-[9px] font-mono font-bold text-rose-300" style="top: 16px; left:calc(${Math.min(94, resTendRight).toFixed(3)}% + 4px);">+${res._deslocDias}d</span>` : ''}
+              ` : ''}
+            </div>
+          </div>`;
+
+        if (aberto) {
+          if (itensVisiveis.length === 0) {
+            bodyHtml += `
+              <div class="flex border-b border-slate-800/60 bg-slate-950/60">
+                <div class="gantt-sticky-col w-[385px] min-w-[385px] max-w-[385px] px-8 py-2 text-[11px] text-slate-500 italic bg-slate-950 border-r border-slate-800">
+                  Nenhum pacote crítico (CPM 0d) neste grupo.
+                </div>
+                <div class="flex-1" style="${timelineMinWidthStyle}"></div>
+              </div>`;
+          } else {
+            bodyHtml += itensVisiveis.map(p => renderBarRow(p, false)).join('');
+          }
+        }
+      });
+
+      canvas.innerHTML = headerHtml + bodyHtml;
     }
 
     window.addEventListener('DOMContentLoaded', carregarCockpit);

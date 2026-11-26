@@ -792,7 +792,7 @@ def simular_what_if_estocastico(
             "qtd_torres": len(sub)
         })
 
-    # 2. Mapear Embargos e Perda de Sequencialidade (LEAPFROG vs PARADA_TOTAL)
+    # 2. Separar e Mapear Embargos de Faixa (LEAPFROG vs PARADA_TOTAL) e Gates Externos (SUPRIMENTOS / PROJETO)
     lista_bloq = bloqueios or []
     torres_embargadas_seqs = set()
     torres_adjacentes_seqs = set()
@@ -800,16 +800,21 @@ def simular_what_if_estocastico(
     impacto_embargo_fund_mont_dias = 0.0
     impacto_embargo_lanc_dias = 0.0
     tem_parada_total = False
+    gates_externos_raw: List[Dict[str, Any]] = []
 
     for blq in lista_bloq:
-        cod_ini = str(blq.get("torre_inicio", "0/1")).strip()
-        cod_fim = str(blq.get("torre_fim", cod_ini)).strip()
+        tipo_blq = str(blq.get("tipo", "EMBARGO_FUNDIARIO")).upper()
+        if "SUPRIM" in tipo_blq or "PROJET" in tipo_blq:
+            gates_externos_raw.append(blq)
+            continue
+
+        cod_ini = str(blq.get("torre_inicio") or "0/1").strip()
+        cod_fim = str(blq.get("torre_fim") or cod_ini).strip()
         s1 = seq_by_cod.get(cod_ini, 1)
         s2 = seq_by_cod.get(cod_fim, s1)
         s_min, s_max = min(s1, s2), max(s1, s2)
         dur_blq = max(15.0, min(180.0, float(blq.get("duracao_dias", 30))))
-        estrat = str(blq.get("estrategia", "LEAPFROG")).upper()
-        tipo_blq = str(blq.get("tipo", "EMBARGO_FUNDIARIO")).upper()
+        estrat = str(blq.get("estrategia") or "LEAPFROG").upper()
 
         seqs_blq = set(range(s_min, s_max + 1))
         torres_embargadas_seqs.update(seqs_blq)
@@ -871,6 +876,51 @@ def simular_what_if_estocastico(
     delta_prod_mont = dur_rest_mont_base * ((1.0 / ef_mont) - 1.0)
     delta_prod_lanc = dur_rest_lanc_base * ((1.0 / ef_lanc) - 1.0)
 
+    # 3B. Processar Gates Externos (Suprimentos / Projeto Executivo — Barreira Temporal / Teto de Estoque)
+    # Cascata de precedência física: Fundações -> Montagem -> Lançamento
+    dur_efetiva_disc = {
+        "FUNDACAO": max(10.0, dur_rest_fund_base / ef_fund),
+        "MONTAGEM": max(10.0, dur_rest_mont_base / ef_mont),
+        "LANCAMENTO": max(10.0, dur_rest_lanc_base / ef_lanc),
+    }
+    fator_cascata_disc = {
+        "FUNDACAO": 1.18,   # Retenção em Fundações cascateia para Montagem e Lançamento
+        "MONTAGEM": 1.08,   # Retenção em Montagem cascateia para Lançamento de Cabos
+        "LANCAMENTO": 1.00  # Retenção direta no Caminho Crítico final antes do Comissionamento
+    }
+    gates_externos_detalhes: List[Dict[str, Any]] = []
+    impacto_gates_externos_dias = 0.0
+
+    for g_blq in gates_externos_raw:
+        tipo_g = str(g_blq.get("tipo", "SUPRIMENTOS")).upper()
+        tipo_norm = "SUPRIMENTOS" if "SUPRIM" in tipo_g else "PROJETO"
+        disc_g = str(g_blq.get("disciplina_retida") or "MONTAGEM").upper()
+        if disc_g not in dur_efetiva_disc:
+            disc_g = "MONTAGEM"
+        raw_dias = g_blq.get("dias_retencao")
+        if raw_dias is None:
+            raw_dias = g_blq.get("duracao_dias", 30)
+        dias_ret = max(15.0, min(120.0, float(raw_dias)))
+        parcela_pct = max(5.0, min(100.0, float(g_blq.get("parcela_retida_pct", 50.0))))
+
+        saldo_rem_disc = dur_efetiva_disc[disc_g]
+        saldo_livre_dias = saldo_rem_disc * (1.0 - (parcela_pct / 100.0))
+        # Platô de espera quando o saldo livre em pátio se esgota antes da chegada do insumo/projeto
+        plato_espera_dias = max(0.0, dias_ret - saldo_livre_dias)
+        atrito_logistico_gate = dias_ret * 0.08 * (parcela_pct / 100.0) if plato_espera_dias > 0 else (dias_ret * 0.04 * (parcela_pct / 100.0))
+        impacto_cascata = round((plato_espera_dias + atrito_logistico_gate) * fator_cascata_disc[disc_g], 1)
+        impacto_gates_externos_dias += impacto_cascata
+
+        gates_externos_detalhes.append({
+            "tipo": tipo_norm,
+            "disciplina": disc_g,
+            "dias_retencao": int(round(dias_ret)),
+            "parcela_retida_pct": round(parcela_pct, 1),
+            "saldo_livre_dias": round(saldo_livre_dias, 1),
+            "plato_espera_dias": round(plato_espera_dias, 1),
+            "impacto_cascata_dias": impacto_cascata
+        })
+
     # Efeito do fator de paralelismo (Baseline = 0.55 para 2 frentes; 0.40 = 3 frentes acelera; 0.85 = 1 frente atrasa)
     fator_paralelismo_clamped = max(0.30, min(1.00, float(fator_paralelismo)))
     delta_paralelismo_dias = (fator_paralelismo_clamped - 0.55) * (dur_rest_fund_base + dur_rest_mont_base) * 0.38
@@ -880,7 +930,7 @@ def simular_what_if_estocastico(
     atraso_inercial_p50 = float(mc_inercial_oficial["percentis"]["P50"]["atraso_dias"])
     var_inercial_p80_brl = float(mc_inercial_oficial["percentis"]["P80"]["var_multa_contratual_brl"])
 
-    seed_wi = int(abs(mult_fundacao_pct * 13 + mult_montagem_pct * 29 + mult_lancamento_pct * 47 + fator_clima_pct * 71 + fator_paralelismo_clamped * 1000 + len(torres_embargadas_seqs) * 199 + impacto_embargo_lanc_dias * 17)) + 20261125
+    seed_wi = int(abs(mult_fundacao_pct * 13 + mult_montagem_pct * 29 + mult_lancamento_pct * 47 + fator_clima_pct * 71 + fator_paralelismo_clamped * 1000 + len(torres_embargadas_seqs) * 199 + impacto_embargo_lanc_dias * 17 + impacto_gates_externos_dias * 31)) + 20261125
     rng = random.Random(seed_wi)
 
     amostras_wi: List[float] = []
@@ -903,14 +953,19 @@ def simular_what_if_estocastico(
 
         # Variação estocástica dos embargos (desmob/remob + retenção de lances ancoragem-a-ancoragem)
         choque_embargo_iter = 0.0
-        if lista_bloq:
+        if impacto_embargo_fund_mont_dias > 0 or impacto_embargo_lanc_dias > 0:
             choque_embargo_iter = (
                 (impacto_embargo_fund_mont_dias * escala_paral + impacto_embargo_lanc_dias)
                 * sortear_pert(rng, 0.80, 1.00, 1.28)
             )
 
-        atraso_total_iter = base_risco_iter + choque_prod_iter + delta_paralelismo_dias + choque_embargo_iter
-        # Permite adiantamento até -25 dias se produtividade for fortemente aumentada sem embargos
+        # Variação estocástica dos Gates Externos (Suprimentos / Projeto Executivo — platô + cascata)
+        choque_gates_iter = 0.0
+        if impacto_gates_externos_dias > 0:
+            choque_gates_iter = impacto_gates_externos_dias * sortear_pert(rng, 0.86, 1.00, 1.20)
+
+        atraso_total_iter = base_risco_iter + choque_prod_iter + delta_paralelismo_dias + choque_embargo_iter + choque_gates_iter
+        # Permite adiantamento até -25 dias se produtividade for fortemente aumentada sem embargos/gates
         amostras_wi.append(max(-25.0, atraso_total_iter))
 
     amostras_wi.sort()
@@ -932,6 +987,7 @@ def simular_what_if_estocastico(
 
     # Identificar o Novo Gargalo Dominante do Caminho Crítico
     componentes_gargalo = [
+        ("Restrição Externa (Suprimentos / Projeto Executivo) — Excusable Delay", impacto_gates_externos_dias * 1.45),
         ("Embargo / Perda de Sequencialidade (" + ("PARADA TOTAL" if tem_parada_total else f"LEAPFROG • {len(lances_retidos_map)} lances retidos") + ")", impacto_embargo_fund_mont_dias + impacto_embargo_lanc_dias),
         ("Lançamento de Cabos (Ritmo / Retenção de Lances)", max(0.0, delta_prod_lanc) + impacto_embargo_lanc_dias * 0.6),
         ("Fundações Helicoidais & Geotecnia SPT > 30", max(0.0, delta_prod_fund) + atraso_inercial_p80 * 0.45),
@@ -994,7 +1050,10 @@ def simular_what_if_estocastico(
         "torres_adjacentes_atrito_qtd": len(torres_adjacentes_seqs),
         "lances_retidos_qtd": len(lances_retidos_map),
         "lances_retidos_detalhes": list(lances_retidos_map.values()),
+        "gates_externos_qtd": len(gates_externos_detalhes),
+        "gates_externos_detalhes": gates_externos_detalhes,
         "novo_gargalo_cpm": novo_gargalo_cpm,
+        "gargalo_identificado": novo_gargalo_cpm,
         "curva_continua_simulada": curva_simulada_pts,
         "resumo_parametros": {
             "mult_fundacao_pct": mult_fundacao_pct,
