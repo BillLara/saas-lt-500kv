@@ -2437,7 +2437,7 @@
       const tMin = Date.parse(dtIni + 'T00:00:00Z');
       const tMax = Date.parse(dtFimMax + 'T00:00:00Z') + (10 * 86400000);
 
-      const W = 940, H = 348, padL = 58, padR = 64, padT = 48, padB = 46;
+      const W = 940, H = 378, padL = 58, padR = 64, padT = 76, padB = 46;
       const plotW = W - padL - padR, plotH = H - padT - padB;
       const xTime = (iso) => padL + Math.max(0, Math.min(1, (Date.parse(iso + 'T00:00:00Z') - tMin) / Math.max(1, tMax - tMin))) * plotW;
       const yPos = (pct) => padT + plotH - (Math.max(0, Math.min(100, pct)) / 100.0) * plotH;
@@ -2465,6 +2465,34 @@
       const xWi100 = xTime(wi.data_termino_p80);
       const y100 = yPos(100);
 
+      // Anti-colisão em 3 Faixas Verticais (Staggered Lanes) + Detecção Dinâmica de Proximidade (< 95px)
+      const yFaixa1Bl = y100 - 12;          // Faixa 1 (Inferior): BL
+      const yFaixa2Inerc = y100 - 30;       // Faixa 2 (Intermediária, +18px): Inerc
+      const yFaixa3WiText = y100 - 48;      // Faixa 3 (Superior, +36px): What-if pill
+
+      const distWiInerc = Math.abs(xWi100 - xIn100);
+      const inercAnchor = (distWiInerc < 95 && xWi100 >= xIn100) ? 'end' : 'middle';
+      const xInercTxt = inercAnchor === 'end' ? (xIn100 - 6) : xIn100;
+
+      const wiLabelTxt = `What-if: ${fmtD(wi.data_termino_p80)}`;
+      const pillW = Math.max(124, wiLabelTxt.length * 6.8 + 14);
+      const pillH = 19;
+      const pillY = yFaixa3WiText - 13;
+      let pillX;
+      if (distWiInerc < 95 && xWi100 > xIn100 && (xWi100 + pillW) <= (W - 8)) {
+        pillX = xWi100 - 6;
+      } else if ((xWi100 + pillW / 2) > (W - 8)) {
+        pillX = xWi100 - pillW + 8;
+      } else {
+        pillX = xWi100 - pillW / 2;
+      }
+      pillX = Math.max(padL, Math.min(W - pillW - 6, pillX));
+
+      // Anti-colisão também nos rótulos inferiores do eixo X
+      const distXWiBl = Math.abs(xWi100 - xBl100);
+      const yAxisWi = distXWiBl < 68 ? (padT + plotH + 34) : (padT + plotH + 20);
+      const wiAxisAnchor = xWi100 > (W - padR - 45) ? 'end' : 'middle';
+
       document.getElementById('svg-what-if-container').innerHTML = `
         <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">
           <defs>
@@ -2475,21 +2503,32 @@
           </defs>
           ${grid}
           <line x1="${xBl100.toFixed(1)}" y1="${y100}" x2="${xBl100.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-dasharray="3,3" opacity="0.7" />
-          <line x1="${xIn100.toFixed(1)}" y1="${y100}" x2="${xIn100.toFixed(1)}" y2="${padT + plotH}" stroke="#fb7185" stroke-dasharray="3,3" opacity="0.8" />
+          <line x1="${xIn100.toFixed(1)}" y1="${y100}" x2="${xIn100.toFixed(1)}" y2="${padT + plotH}" stroke="#f43f5e" stroke-dasharray="3,3" opacity="0.8" />
           <line x1="${xWi100.toFixed(1)}" y1="${y100}" x2="${xWi100.toFixed(1)}" y2="${padT + plotH}" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="3,3" />
           <polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="${ptsBl}" />
           <polyline fill="none" stroke="#10b981" stroke-width="3.2" points="${ptsReal}" />
-          <polyline fill="none" stroke="#fb7185" stroke-width="2.4" stroke-dasharray="6,4" points="${ptsIn}" />
+          <polyline fill="none" stroke="#f43f5e" stroke-width="2.4" stroke-dasharray="6,4" points="${ptsIn}" />
           <polyline fill="none" stroke="url(#wiGrad)" stroke-width="3.6" points="${ptsWi}" />
+
+          <!-- Linhas guia verticais finas ligando os marcadores às Faixas 2 e 3 -->
+          <line x1="${xIn100.toFixed(1)}" y1="${(y100 - 5).toFixed(1)}" x2="${xIn100.toFixed(1)}" y2="${(yFaixa2Inerc + 3).toFixed(1)}" stroke="#f43f5e" stroke-width="1" stroke-dasharray="2,2" opacity="0.75" />
+          <line x1="${xWi100.toFixed(1)}" y1="${(y100 - 6).toFixed(1)}" x2="${xWi100.toFixed(1)}" y2="${(pillY + pillH).toFixed(1)}" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="2,2" opacity="0.9" />
+
           <circle cx="${xBl100.toFixed(1)}" cy="${y100}" r="4.5" fill="#38bdf8" />
-          <circle cx="${xIn100.toFixed(1)}" cy="${y100}" r="4.5" fill="#fb7185" />
+          <circle cx="${xIn100.toFixed(1)}" cy="${y100}" r="4.5" fill="#f43f5e" />
           <circle cx="${xWi100.toFixed(1)}" cy="${y100}" r="6" fill="#fbbf24" stroke="#020617" stroke-width="2" />
-          <text x="${(xBl100 - 6).toFixed(1)}" y="${y100 - 12}" text-anchor="end" fill="#38bdf8" font-size="10" font-family="monospace" font-weight="bold">BL: ${fmtD(cc.marcos_100pct.baseline)}</text>
-          <text x="${xIn100.toFixed(1)}" y="${y100 - 27}" text-anchor="middle" fill="#fb7185" font-size="10" font-family="monospace" font-weight="bold">Inerc: ${fmtD(cc.marcos_100pct.inercial_p80)}</text>
-          <text x="${(xWi100 - 8).toFixed(1)}" y="${y100 - 12}" text-anchor="end" fill="#fbbf24" font-size="10.5" font-family="monospace" font-weight="bold">What-If: ${fmtD(wi.data_termino_p80)}</text>
+
+          <!-- Faixa 1 (Inferior): BL -->
+          <text x="${(xBl100 - 6).toFixed(1)}" y="${yFaixa1Bl.toFixed(1)}" text-anchor="end" fill="#38bdf8" font-size="10" font-family="monospace" font-weight="bold">BL: ${fmtD(cc.marcos_100pct.baseline)}</text>
+          <!-- Faixa 2 (Intermediária, +18px): Inerc -->
+          <text x="${xInercTxt.toFixed(1)}" y="${yFaixa2Inerc.toFixed(1)}" text-anchor="${inercAnchor}" fill="#f43f5e" font-size="10" font-family="monospace" font-weight="bold">Inerc: ${fmtD(cc.marcos_100pct.inercial_p80)}</text>
+          <!-- Faixa 3 (Superior, +36px): What-if em badge/pill opaco -->
+          <rect x="${pillX.toFixed(1)}" y="${pillY.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH}" rx="5" fill="#0b1220" stroke="#fbbf24" stroke-opacity="0.75" stroke-width="1" />
+          <text x="${(pillX + pillW / 2).toFixed(1)}" y="${yFaixa3WiText.toFixed(1)}" text-anchor="middle" fill="#fbbf24" font-size="10.2" font-family="monospace" font-weight="bold">${wiLabelTxt}</text>
+
           <text x="${xBl100.toFixed(1)}" y="${padT + plotH + 20}" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-family="monospace">${fmtD(cc.marcos_100pct.baseline)}</text>
-          <text x="${xIn100.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="middle" fill="#fb7185" font-size="9.5" font-family="monospace">${fmtD(cc.marcos_100pct.inercial_p80)}</text>
-          <text x="${(xWi100 - 4).toFixed(1)}" y="${padT + plotH + 20}" text-anchor="end" fill="#fbbf24" font-size="9.5" font-weight="bold" font-family="monospace">${fmtD(wi.data_termino_p80)}</text>
+          <text x="${xIn100.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="middle" fill="#f43f5e" font-size="9.5" font-family="monospace">${fmtD(cc.marcos_100pct.inercial_p80)}</text>
+          <text x="${(wiAxisAnchor === 'end' ? xWi100 - 4 : xWi100).toFixed(1)}" y="${yAxisWi}" text-anchor="${wiAxisAnchor}" fill="#fbbf24" font-size="9.5" font-weight="bold" font-family="monospace">${fmtD(wi.data_termino_p80)}</text>
         </svg>`;
     }
 
