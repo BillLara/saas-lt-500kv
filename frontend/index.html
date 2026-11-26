@@ -2463,51 +2463,54 @@
       return `${dd}/${mn}/${yy}`;
     }
 
+    function _obterSpiDisciplina(uid) {
+      const spiGlobal = Math.max(0.60, Math.min(1.10, Number((cockpitData && cockpitData.kpis_tempo_real && cockpitData.kpis_tempo_real.spi) || 0.959)));
+      const escopos = (cockpitData && cockpitData.curva_s && cockpitData.curva_s.escopos) || {};
+      let key = 'GLOBAL';
+      if (uid >= 62 && uid <= 74) key = 'FUNDACAO';
+      else if (uid >= 75 && uid <= 81) key = 'MONTAGEM';
+      else if (uid >= 82 && uid <= 92) key = 'LANCAMENTO';
+      const esc = escopos[key];
+      if (esc && Number(esc.planejado_no_corte_pct || 0) >= 5 && Number(esc.avanco_atual_pct || 0) > 0) {
+        const spiCalc = Number(esc.avanco_atual_pct) / Number(esc.planejado_no_corte_pct);
+        return Math.max(0.60, Math.min(1.10, spiCalc));
+      }
+      return spiGlobal;
+    }
+
     function _enriquecerPacotesGantt() {
       const pkgs = (cockpitData && cockpitData.pacotes_cronograma) ? cockpitData.pacotes_cronograma : [];
       const dataCorteIso = (cockpitData && cockpitData.curva_s && cockpitData.curva_s.escopos && cockpitData.curva_s.escopos.GLOBAL && cockpitData.curva_s.escopos.GLOBAL.curva_continua)
         ? cockpitData.curva_s.escopos.GLOBAL.curva_continua.data_corte
         : '2023-06-15';
-      const atrasoP80 = (cockpitData && cockpitData.monte_carlo && cockpitData.monte_carlo.percentis && cockpitData.monte_carlo.percentis.P80)
-        ? Number(cockpitData.monte_carlo.percentis.P80.atraso_dias || 0)
-        : 16.7;
       const corteMs = _parseIsoUTC(dataCorteIso);
 
-      // Enriquecimento somente-leitura (cria cópia leve de visualização sem mutar cockpitData)
+      // Enriquecimento somente-leitura proporcional por pacote (sem mutar cockpitData)
       const enriched = pkgs.map(p => {
         const iniMs = _parseIsoUTC(p.data_inicio_planejada) || corteMs;
         const fimBlMs = _parseIsoUTC(p.data_fim_planejada) || iniMs;
         const avanco = Number(p.avanco_fisico_pct || 0);
         const folga = Number(p.folga_total_dias ?? 0);
         const durDias = Math.max(1, Number(p.duracao_dias || Math.round((fimBlMs - iniMs) / 86400000) || 1));
+        const spiDisc = _obterSpiDisciplina(p.uid_ms_project);
 
         let fimTendMs = fimBlMs;
         if (!p.eh_resumo_eap) {
           if (avanco >= 99.9) {
+            // 100% concluído: encerra exatamente em fim_bl, sem atraso
             fimTendMs = fimBlMs;
+          } else if (avanco > 0) {
+            // 0 < avanco < 100: saldo remanescente proporcional à duração original / spi_disciplina
+            const saldoRemDias = (durDias * (1.0 - avanco / 100.0)) / spiDisc;
+            fimTendMs = Math.max(fimBlMs, _addDaysUTC(corteMs, Math.round(saldoRemDias)));
           } else {
-            const fracRestante = Math.max(0.05, 1.0 - avanco / 100.0);
-            if (fimBlMs <= corteMs) {
-              // Pacote com fim BL já vencido antes da linha de corte e ainda incompleto
-              const remDias = Math.max(8, Math.min(Math.round(durDias * fracRestante), Math.max(12, Math.round(atrasoP80 * 1.15))));
-              fimTendMs = _addDaysUTC(corteMs, remDias);
-            } else {
-              // Pacote futuro ou em curso antes do fim BL
-              if (folga <= 0) {
-                const desloc = Math.round(atrasoP80 * (0.70 + 0.30 * fracRestante));
-                fimTendMs = _addDaysUTC(fimBlMs, desloc);
-              } else if (folga <= 5) {
-                const desloc = Math.max(0, Math.round(atrasoP80 - folga));
-                fimTendMs = _addDaysUTC(fimBlMs, desloc);
-              } else {
-                const desloc = Math.max(0, Math.round(atrasoP80 - folga));
-                fimTendMs = _addDaysUTC(fimBlMs, desloc);
-              }
-            }
+            // avanco == 0: duração projetada deslocada pelo SPI da disciplina (sem parcela verde)
+            const durProjDias = Math.round(durDias / spiDisc);
+            fimTendMs = Math.max(fimBlMs, _addDaysUTC(iniMs, durProjDias));
           }
         }
-        const deslocDias = Math.max(0, Math.round((fimTendMs - fimBlMs) / 86400000));
-        return { ...p, _iniMs: iniMs, _fimBlMs: fimBlMs, _fimTendMs: fimTendMs, _deslocDias: deslocDias, _avanco: avanco, _folga: folga };
+        const deslocDias = avanco >= 99.9 ? 0 : Math.max(0, Math.round((fimTendMs - fimBlMs) / 86400000));
+        return { ...p, _iniMs: iniMs, _fimBlMs: fimBlMs, _fimTendMs: fimTendMs, _deslocDias: deslocDias, _avanco: avanco, _folga: folga, _spiDisc: spiDisc };
       });
 
       // Ajustar barras de resumo EAP pelo máximo dos filhos
@@ -2648,32 +2651,52 @@
         const blRight = pctX(p._fimBlMs);
         const blW = Math.max(0.6, blRight - blLeft);
 
-        const tendRight = pctX(p._fimTendMs);
-        // Parcela sólida verde: avanço executado até a linha de corte (ou até fim BL se 100%)
-        const refFimExecMs = p._avanco >= 99.9 ? p._fimBlMs : Math.min(p._fimBlMs, corteMs);
-        const greenRightMs = p._iniMs + Math.max(0, refFimExecMs - p._iniMs) * (Math.min(100, p._avanco) / 100.0);
-        const greenLeft = blLeft;
-        const greenRight = p._avanco > 0 ? Math.max(greenLeft + 0.4, pctX(greenRightMs)) : greenLeft;
-        const greenW = p._avanco > 0 ? Math.max(0.4, greenRight - greenLeft) : 0;
+        const concluido = p._avanco >= 99.9;
+        const tendRight = concluido ? blRight : Math.max(blRight, pctX(p._fimTendMs));
+        const totalBarW = Math.max(0.6, tendRight - blLeft);
+        const isAtraso = !concluido && p._deslocDias > 0;
 
-        // Parcela hachurada (saldo projetado até fim_tendencia)
-        const remLeft = p._avanco > 0 ? greenRight : blLeft;
-        const remW = p._avanco >= 99.9 ? 0 : Math.max(0.5, tendRight - remLeft);
-        const isAtraso = p._deslocDias > 0;
-        const hatchClass = isAtraso ? 'gantt-hatch-red' : 'gantt-hatch-amber';
+        let greenLeft = blLeft, greenW = 0;
+        let amberLeft = blLeft, amberW = 0;
+        let redLeft = blRight, redW = 0;
 
+        if (concluido) {
+          // 100% concluído: barra inferior 100% verde encerrando em fim_bl, sem hachurado e sem +Xd
+          greenLeft = blLeft;
+          greenW = blW;
+        } else if (p._avanco > 0) {
+          // 0 < avanco < 100: verde = exatos avanco_pct% do comprimento total da barra inferior
+          greenLeft = blLeft;
+          greenW = Math.max(0.4, totalBarW * (p._avanco / 100.0));
+          const greenRight = greenLeft + greenW;
+          // Âmbar apenas no saldo restante dentro da baseline
+          amberLeft = greenRight;
+          const amberRight = Math.max(greenRight, Math.min(blRight, tendRight));
+          amberW = Math.max(0, amberRight - amberLeft);
+          // Vermelho hachurado apenas no trecho que ultrapassa fim_bl
+          redLeft = Math.max(greenRight, blRight);
+          redW = Math.max(0, tendRight - redLeft);
+        } else {
+          // avanco == 0: sem parcela verde; âmbar na baseline + vermelho hachurado apenas no trecho que ultrapassa fim_bl
+          amberLeft = blLeft;
+          amberW = blW;
+          redLeft = blRight;
+          redW = Math.max(0, tendRight - blRight);
+        }
+
+        const nomeEsc = String(p.nome_pacote || '').replace(/"/g, '&quot;');
         const tooltip = `${p.uid_ms_project} — ${p.nome_pacote}\n` +
           `Baseline: ${_fmtIsoCurtaBR(p._iniMs)} → ${_fmtIsoCurtaBR(p._fimBlMs)} (${p.duracao_dias}d)\n` +
-          `Realizado: ${p._avanco.toFixed(1)}% | Término Projetado: ${_fmtIsoCurtaBR(p._fimTendMs)}\n` +
+          `Realizado: ${p._avanco.toFixed(1)}% | SPI Disc.: ${(p._spiDisc || 0.959).toFixed(3)} | Término Projetado: ${_fmtIsoCurtaBR(p._fimTendMs)}\n` +
           `Desvio vs Baseline: ${isAtraso ? '+' + p._deslocDias + ' dias' : 'No Prazo'} | Folga CPM: ${p._folga}d`;
 
         return `
           <div class="flex border-b border-slate-800/75 ${isSummary ? 'bg-slate-900/90' : 'hover:bg-slate-900/50'} transition-colors" title="${tooltip.replace(/"/g, '&quot;')}">
-            <!-- STICKY LEFT COLUMN -->
-            <div class="gantt-sticky-col w-[340px] min-w-[340px] max-w-[340px] px-3 py-2 flex items-center justify-between gap-2 border-r border-slate-800 ${isSummary ? 'bg-slate-900' : 'bg-slate-950'}">
+            <!-- STICKY LEFT COLUMN (+45px -> 385px) -->
+            <div class="gantt-sticky-col w-[385px] min-w-[385px] max-w-[385px] px-3 py-2 flex items-center justify-between gap-2 border-r border-slate-800 ${isSummary ? 'bg-slate-900' : 'bg-slate-950'}">
               <div class="min-w-0 flex items-center gap-2">
                 <span class="font-mono text-[10px] font-bold ${isSummary ? 'text-amber-300' : 'text-sky-400'} shrink-0 w-6">${p.uid_ms_project}</span>
-                <span class="truncate text-[11px] ${isSummary ? 'font-extrabold text-amber-200' : 'font-medium text-slate-200'}">${p.nome_pacote}</span>
+                <span title="${p.uid_ms_project} — ${nomeEsc}" class="truncate text-[11px] ${isSummary ? 'font-extrabold text-amber-200' : 'font-medium text-slate-200'}">${p.nome_pacote}</span>
               </div>
               <div class="shrink-0">${_badgeFolgaCpmHtml(p)}</div>
             </div>
@@ -2687,10 +2710,13 @@
               <div class="absolute h-[5px] rounded-full bg-sky-400/90 shadow-sm" style="top: 8px; left:${blLeft.toFixed(3)}%; width:${blW.toFixed(3)}%;"></div>
 
               <!-- Barra Inferior Espessa: Verde Executado (#10b981) -->
-              ${greenW > 0 ? `<div class="absolute h-[12px] rounded-l-sm ${remW === 0 ? 'rounded-r-sm' : ''} bg-emerald-500 shadow" style="top: 18px; left:${greenLeft.toFixed(3)}%; width:${greenW.toFixed(3)}%;"></div>` : ''}
+              ${greenW > 0 ? `<div class="absolute h-[12px] rounded-l-sm ${amberW === 0 && redW === 0 ? 'rounded-r-sm' : ''} bg-emerald-500 shadow" style="top: 18px; left:${greenLeft.toFixed(3)}%; width:${greenW.toFixed(3)}%;"></div>` : ''}
 
-              <!-- Barra Inferior Espessa: Saldo Projetado Hachurado (Âmbar/Vermelho) -->
-              ${remW > 0 ? `<div class="absolute h-[12px] ${greenW === 0 ? 'rounded-l-sm' : ''} rounded-r-sm ${hatchClass}" style="top: 18px; left:${remLeft.toFixed(3)}%; width:${remW.toFixed(3)}%;"></div>` : ''}
+              <!-- Barra Inferior Espessa: Saldo Projetado Dentro da Baseline (Âmbar) -->
+              ${amberW > 0 ? `<div class="absolute h-[12px] ${greenW === 0 ? 'rounded-l-sm' : ''} ${redW === 0 ? 'rounded-r-sm' : ''} gantt-hatch-amber" style="top: 18px; left:${amberLeft.toFixed(3)}%; width:${amberW.toFixed(3)}%;"></div>` : ''}
+
+              <!-- Barra Inferior Espessa: Trecho de Atraso além de fim_bl (Hachurado Vermelho) -->
+              ${redW > 0 ? `<div class="absolute h-[12px] ${greenW === 0 && amberW === 0 ? 'rounded-l-sm' : ''} rounded-r-sm gantt-hatch-red" style="top: 18px; left:${redLeft.toFixed(3)}%; width:${redW.toFixed(3)}%;"></div>` : ''}
 
               <!-- Selo +Xd quando ultrapassa a Baseline -->
               ${isAtraso ? `<span class="absolute text-[9.5px] font-mono font-extrabold text-rose-300 bg-rose-950/90 border border-rose-500/50 px-1 rounded leading-tight whitespace-nowrap z-10" style="top: 17px; left:calc(${Math.min(94, tendRight).toFixed(3)}% + 4px);">+${p._deslocDias}d</span>` : ''}
@@ -2701,7 +2727,7 @@
       // Cabeçalho Sticky (Régua Temporal Meses/Anos + Selo da Data de Corte)
       const headerHtml = `
         <div class="flex sticky top-0 z-30 border-b border-slate-700 bg-slate-950">
-          <div class="gantt-sticky-corner w-[340px] min-w-[340px] max-w-[340px] px-3 py-2.5 border-r border-slate-700 bg-slate-950 flex items-center justify-between">
+          <div class="gantt-sticky-corner w-[385px] min-w-[385px] max-w-[385px] px-3 py-2.5 border-r border-slate-700 bg-slate-950 flex items-center justify-between">
             <span class="text-[11px] font-extrabold text-white uppercase tracking-wider">ID • Pacote EAP (.mpp)</span>
             <span class="text-[10px] font-bold text-slate-400 uppercase">Folga CPM</span>
           </div>
@@ -2735,10 +2761,10 @@
 
         bodyHtml += `
           <div onclick="toggleAccordionGantt('${g.key}')" class="flex border-b border-slate-700/80 bg-slate-900/95 hover:bg-slate-800/90 cursor-pointer select-none">
-            <div class="gantt-sticky-col w-[340px] min-w-[340px] max-w-[340px] px-3 py-2 flex items-center justify-between gap-2 border-r border-slate-700 bg-slate-900">
+            <div class="gantt-sticky-col w-[385px] min-w-[385px] max-w-[385px] px-3 py-2 flex items-center justify-between gap-2 border-r border-slate-700 bg-slate-900">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="text-sky-400 font-bold text-xs w-3">${aberto ? '▼' : '▶'}</span>
-                <span class="font-extrabold text-[11px] text-white uppercase tracking-wide truncate">${g.titulo}</span>
+                <span title="${g.titulo}" class="font-extrabold text-[11px] text-white uppercase tracking-wide truncate">${g.titulo}</span>
               </div>
               <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono text-[10px] shrink-0">
                 ${itensVisiveis.length} itens • ${qtdCrit} CPM
@@ -2759,7 +2785,7 @@
           if (itensVisiveis.length === 0) {
             bodyHtml += `
               <div class="flex border-b border-slate-800/60 bg-slate-950/60">
-                <div class="gantt-sticky-col w-[340px] min-w-[340px] px-8 py-2 text-[11px] text-slate-500 italic bg-slate-950 border-r border-slate-800">
+                <div class="gantt-sticky-col w-[385px] min-w-[385px] max-w-[385px] px-8 py-2 text-[11px] text-slate-500 italic bg-slate-950 border-r border-slate-800">
                   Nenhum pacote crítico (CPM 0d) neste grupo.
                 </div>
                 <div class="flex-1" style="${timelineMinWidthStyle}"></div>
