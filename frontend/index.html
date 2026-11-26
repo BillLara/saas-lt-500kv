@@ -615,17 +615,17 @@
             </div>
           </div>
 
-          <!-- CONSTRUTOR DINÂMICO DE BLOQUEIOS (EMBARGOS FUNDIÁRIOS / AMBIENTAIS) -->
+          <!-- CONSTRUTOR DINÂMICO DE BLOQUEIOS & GATES EXTERNOS (EMBARGOS / SUPRIMENTOS / PROJETOS) -->
           <div class="space-y-2 pt-2 border-t border-slate-800">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-amber-300 uppercase text-[11px]">4. Perda de Sequencialidade (Embargos)</span>
-              <button type="button" onclick="adicionarBloqueioWhatIf()" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 font-bold text-[11px] transition">
-                + Adicionar Embargo
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-amber-300 uppercase text-[10.5px] leading-tight">4. BLOQUEIOS &amp; GATES EXTERNOS (EMBARGOS / SUPRIMENTOS / PROJETOS)</span>
+              <button type="button" onclick="adicionarBloqueioWhatIf()" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 font-bold text-[11px] shrink-0 transition">
+                + Adicionar Bloqueio
               </button>
             </div>
-            <div id="wi-lista-bloqueios" class="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div id="wi-lista-bloqueios" class="space-y-2 max-h-64 overflow-y-auto pr-1">
               <div class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-slate-400 text-[11px]">
-                Nenhum embargo simulado. Clique em <b>"+ Adicionar Embargo"</b> para testar <i>LEAPFROG</i> (retenção de lance ancoragem-a-ancoragem + atrito -15%) ou <i>PARADA TOTAL</i>.
+                Nenhum bloqueio simulado. Clique em <b>"+ Adicionar Bloqueio"</b> para testar <b>Embargo de Faixa</b> (<i>LEAPFROG</i> / <i>PARADA TOTAL</i>), <b>Atraso de Suprimentos (Cliente)</b> ou <b>Projeto Executivo</b>.
               </div>
             </div>
           </div>
@@ -2138,7 +2138,10 @@
         torre_inicio: '7/1',
         torre_fim: '9/1',
         duracao_dias: 45,
-        estrategia: 'LEAPFROG'
+        estrategia: 'LEAPFROG',
+        disciplina_retida: 'MONTAGEM',
+        dias_retencao: 30,
+        parcela_retida_pct: 50
       });
       renderizarListaBloqueiosWhatIf();
     }
@@ -2151,14 +2154,25 @@
     function atualizarCampoBloqueioWhatIf(id, campo, valor) {
       const b = window.whatIfState.bloqueios.find(x => x.id === id);
       if (!b) return;
-      b[campo] = campo === 'duracao_dias' ? Math.max(15, Math.min(180, parseInt(valor, 10) || 15)) : valor;
+      if (campo === 'duracao_dias') {
+        b[campo] = Math.max(15, Math.min(180, parseInt(valor, 10) || 15));
+      } else if (campo === 'dias_retencao') {
+        b[campo] = Math.max(15, Math.min(120, parseInt(valor, 10) || 30));
+      } else if (campo === 'parcela_retida_pct') {
+        b[campo] = Math.max(25, Math.min(100, parseFloat(valor) || 50));
+      } else {
+        b[campo] = valor;
+      }
+      if (campo === 'tipo') {
+        renderizarListaBloqueiosWhatIf();
+      }
     }
 
     function renderizarListaBloqueiosWhatIf() {
       const div = document.getElementById('wi-lista-bloqueios');
       const lista = window.whatIfState.bloqueios;
       if (lista.length === 0) {
-        div.innerHTML = `<div class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-slate-400 text-[11px]">Nenhum embargo simulado. Clique em <b>"+ Adicionar Embargo"</b> para testar <i>LEAPFROG</i> (retenção de lance ancoragem-a-ancoragem + atrito -15%) ou <i>PARADA TOTAL</i>.</div>`;
+        div.innerHTML = `<div class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-slate-400 text-[11px]">Nenhum bloqueio simulado. Clique em <b>"+ Adicionar Bloqueio"</b> para testar <b>Embargo de Faixa</b> (<i>LEAPFROG</i> / <i>PARADA TOTAL</i>), <b>Atraso de Suprimentos (Cliente)</b> ou <b>Projeto Executivo</b>.</div>`;
         return;
       }
 
@@ -2166,22 +2180,59 @@
         .map(e => e.codigo_projeto);
 
       div.innerHTML = lista.map((b, idx) => {
+        const ehGateExterno = (b.tipo === 'SUPRIMENTOS' || b.tipo === 'PROJETO');
+        const badgeHtml = b.tipo === 'SUPRIMENTOS'
+          ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/50 font-extrabold text-[9.5px] font-mono">[SUPRIMENTOS]</span>`
+          : (b.tipo === 'PROJETO'
+            ? `<span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-cyan-300 border border-purple-400/50 font-extrabold text-[9.5px] font-mono">[PROJETO EXEC.]</span>`
+            : `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-400/50 font-extrabold text-[9.5px] font-mono">[EMBARGO FAIXA]</span>`);
+
+        const cardBorder = b.tipo === 'SUPRIMENTOS'
+          ? 'border-amber-400/50'
+          : (b.tipo === 'PROJETO' ? 'border-purple-400/50' : 'border-rose-500/40');
+
         const makeOpts = (sel) => torresOpts.map(c => `<option value="${c}" ${c === sel ? 'selected' : ''}>Torre ${c}</option>`).join('');
-        return `
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-amber-500/40 space-y-2 text-[11px]">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-amber-300">🚧 Embargo #${idx + 1}</span>
-              <button type="button" onclick="removerBloqueioWhatIf('${b.id}')" class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">✕</button>
+
+        const corpoCampos = ehGateExterno ? `
+            <div class="grid grid-cols-3 gap-1.5">
+              <div>
+                <span class="text-[9px] text-slate-400 block">Disciplina Retida</span>
+                <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','disciplina_retida',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white">
+                  <option value="FUNDACAO" ${b.disciplina_retida === 'FUNDACAO' ? 'selected' : ''}>Fundações</option>
+                  <option value="MONTAGEM" ${b.disciplina_retida === 'MONTAGEM' ? 'selected' : ''}>Montagem Metálica</option>
+                  <option value="LANCAMENTO" ${b.disciplina_retida === 'LANCAMENTO' ? 'selected' : ''}>Lançamento de Cabos</option>
+                </select>
+              </div>
+              <div>
+                <span class="text-[9px] text-slate-400 block">Retenção (15–120d)</span>
+                <input type="number" min="15" max="120" value="${b.dias_retencao ?? 30}" onchange="atualizarCampoBloqueioWhatIf('${b.id}','dias_retencao',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white font-mono" />
+              </div>
+              <div>
+                <span class="text-[9px] text-slate-400 block">Saldo Retido (%)</span>
+                <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','parcela_retida_pct',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-amber-200 font-mono font-bold">
+                  <option value="25" ${Number(b.parcela_retida_pct) === 25 ? 'selected' : ''}>25%</option>
+                  <option value="50" ${Number(b.parcela_retida_pct) === 50 ? 'selected' : ''}>50%</option>
+                  <option value="75" ${Number(b.parcela_retida_pct) === 75 ? 'selected' : ''}>75%</option>
+                  <option value="100" ${Number(b.parcela_retida_pct) === 100 ? 'selected' : ''}>100%</option>
+                </select>
+              </div>
             </div>
+        ` : `
             <div class="grid grid-cols-2 gap-1.5">
-              <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','tipo',this.value)" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white">
-                <option value="EMBARGO_FUNDIARIO" ${b.tipo === 'EMBARGO_FUNDIARIO' ? 'selected' : ''}>Embargo Fundiário</option>
-                <option value="EMBARGO_AMBIENTAL" ${b.tipo === 'EMBARGO_AMBIENTAL' ? 'selected' : ''}>Embargo Ambiental</option>
-              </select>
-              <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','estrategia',this.value)" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-amber-200 font-semibold">
-                <option value="LEAPFROG" ${b.estrategia === 'LEAPFROG' ? 'selected' : ''}>LEAPFROG (Pular)</option>
-                <option value="PARADA_TOTAL" ${b.estrategia === 'PARADA_TOTAL' ? 'selected' : ''}>PARADA TOTAL</option>
-              </select>
+              <div>
+                <span class="text-[9px] text-slate-400 block">Natureza do Embargo</span>
+                <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','tipo',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white">
+                  <option value="EMBARGO_FUNDIARIO" ${b.tipo === 'EMBARGO_FUNDIARIO' ? 'selected' : ''}>Embargo Fundiário</option>
+                  <option value="EMBARGO_AMBIENTAL" ${b.tipo === 'EMBARGO_AMBIENTAL' ? 'selected' : ''}>Embargo Ambiental</option>
+                </select>
+              </div>
+              <div>
+                <span class="text-[9px] text-slate-400 block">Estratégia de Frente</span>
+                <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','estrategia',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-amber-200 font-semibold">
+                  <option value="LEAPFROG" ${b.estrategia === 'LEAPFROG' ? 'selected' : ''}>LEAPFROG (Pular)</option>
+                  <option value="PARADA_TOTAL" ${b.estrategia === 'PARADA_TOTAL' ? 'selected' : ''}>PARADA TOTAL</option>
+                </select>
+              </div>
             </div>
             <div class="grid grid-cols-3 gap-1.5">
               <div>
@@ -2193,10 +2244,31 @@
                 <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','torre_fim',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white">${makeOpts(b.torre_fim)}</select>
               </div>
               <div>
-                <span class="text-[9px] text-slate-400 block">Duração (15–180d)</span>
+                <span class="text-[9px] text-slate-400 block">Retenção (15–180d)</span>
                 <input type="number" min="15" max="180" value="${b.duracao_dias}" onchange="atualizarCampoBloqueioWhatIf('${b.id}','duracao_dias',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white font-mono" />
               </div>
             </div>
+        `;
+
+        const tipoSelectVal = (b.tipo === 'SUPRIMENTOS' || b.tipo === 'PROJETO') ? b.tipo : 'EMBARGO_FUNDIARIO';
+        return `
+          <div class="p-2.5 rounded-xl bg-slate-950 border ${cardBorder} space-y-2 text-[11px]">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-slate-200">#${idx + 1}</span>
+                ${badgeHtml}
+              </div>
+              <button type="button" onclick="removerBloqueioWhatIf('${b.id}')" class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">✕</button>
+            </div>
+            <div>
+              <span class="text-[9px] text-slate-400 block mb-0.5">Tipo de Impedimento</span>
+              <select onchange="atualizarCampoBloqueioWhatIf('${b.id}','tipo',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-semibold">
+                <option value="EMBARGO_FUNDIARIO" ${tipoSelectVal === 'EMBARGO_FUNDIARIO' ? 'selected' : ''}>🚧 Embargo Fundiário / Ambiental (Faixa)</option>
+                <option value="SUPRIMENTOS" ${tipoSelectVal === 'SUPRIMENTOS' ? 'selected' : ''}>📦 Atraso de Suprimentos (Fornecimento Cliente)</option>
+                <option value="PROJETO" ${tipoSelectVal === 'PROJETO' ? 'selected' : ''}>📐 Atraso de Projeto Executivo / Engenharia</option>
+              </select>
+            </div>
+            ${corpoCampos}
           </div>`;
       }).join('');
     }
@@ -2254,8 +2326,13 @@
           tipo: b.tipo,
           torre_inicio: b.torre_inicio,
           torre_fim: b.torre_fim,
-          duracao_dias: parseInt(b.duracao_dias, 10) || 30,
-          estrategia: b.estrategia
+          duracao_dias: (b.tipo === 'SUPRIMENTOS' || b.tipo === 'PROJETO')
+            ? (parseInt(b.dias_retencao, 10) || 30)
+            : (parseInt(b.duracao_dias, 10) || 30),
+          estrategia: b.estrategia,
+          disciplina_retida: b.disciplina_retida || 'MONTAGEM',
+          dias_retencao: parseInt(b.dias_retencao, 10) || 30,
+          parcela_retida_pct: parseFloat(b.parcela_retida_pct) || 50
         }))
       };
 
@@ -2288,8 +2365,16 @@
         ? `Ganho de prazo vs. Inercial (+${wi.atraso_inercial_p80_dias}d)`
         : `Atraso adicional vs. Inercial (+${wi.atraso_inercial_p80_dias}d)`;
 
-      document.getElementById('wi-kpi-lances').textContent = `${wi.lances_retidos_qtd} lance(s) retido(s)`;
-      document.getElementById('wi-kpi-gargalo').textContent = `Gargalo: ${wi.novo_gargalo_cpm}`;
+      const qtdGates = Number(wi.gates_externos_qtd || 0);
+      const qtdLances = Number(wi.lances_retidos_qtd || 0);
+      if (qtdGates > 0 && qtdLances > 0) {
+        document.getElementById('wi-kpi-lances').textContent = `${qtdLances} lance(s) • ${qtdGates} gate(s)`;
+      } else if (qtdGates > 0) {
+        document.getElementById('wi-kpi-lances').textContent = `${qtdGates} gate(s) externo(s)`;
+      } else {
+        document.getElementById('wi-kpi-lances').textContent = `${qtdLances} lance(s) retido(s)`;
+      }
+      document.getElementById('wi-kpi-gargalo').textContent = `Gargalo: ${wi.gargalo_identificado || wi.novo_gargalo_cpm}`;
 
       const saldoEl = document.getElementById('wi-kpi-saldo');
       const saldoSubEl = document.getElementById('wi-kpi-saldo-sub');
@@ -2321,10 +2406,23 @@
       }
 
       const detLances = document.getElementById('wi-detalhe-lances');
-      if (wi.lances_retidos_detalhes && wi.lances_retidos_detalhes.length > 0) {
+      const temLances = wi.lances_retidos_detalhes && wi.lances_retidos_detalhes.length > 0;
+      const temGates = wi.gates_externos_detalhes && wi.gates_externos_detalhes.length > 0;
+      if (temLances || temGates) {
         detLances.classList.remove('hidden');
-        detLances.innerHTML = `<div class="font-bold text-amber-300">🚧 Lances de Lançamento (Ancoragem ↔ Ancoragem) Retidos (${wi.torres_embargadas_qtd} torres embargadas • ${wi.torres_adjacentes_atrito_qtd} adjacentes com -15% atrito):</div>` +
-          wi.lances_retidos_detalhes.map(l => `<div class="font-mono text-[11px] text-amber-100">• <b>${l.lance}</b> (${l.qtd_torres} torres) — ${l.motivo} • ${l.estrategia} • Retenção ${l.duracao_retencao_dias}d</div>`).join('');
+        let htmlDet = '';
+        if (temGates) {
+          htmlDet += `<div class="font-bold text-purple-300">📦 Gates Externos Ativos (Suprimentos / Projeto Executivo — Excusable Delay):</div>` +
+            wi.gates_externos_detalhes.map(g => {
+              const tag = g.tipo === 'SUPRIMENTOS' ? '[SUPRIMENTOS]' : '[PROJETO EXEC.]';
+              return `<div class="font-mono text-[11px] text-amber-100">• <b>${tag}</b> Disciplina: <b>${g.disciplina}</b> | Retenção: <b>${g.dias_retencao}d</b> | Parcela Retida: <b>${g.parcela_retida_pct}%</b> | Saldo Livre: ${g.saldo_livre_dias}d → Platô de Espera: <b>${g.plato_espera_dias}d</b> (Impacto Cascata: +${g.impacto_cascata_dias}d)</div>`;
+            }).join('');
+        }
+        if (temLances) {
+          htmlDet += `<div class="font-bold text-amber-300 ${temGates ? 'mt-2 pt-2 border-t border-amber-500/30' : ''}">🚧 Lances de Lançamento (Ancoragem ↔ Ancoragem) Retidos (${wi.torres_embargadas_qtd} torres embargadas • ${wi.torres_adjacentes_atrito_qtd} adjacentes com -15% atrito):</div>` +
+            wi.lances_retidos_detalhes.map(l => `<div class="font-mono text-[11px] text-amber-100">• <b>${l.lance}</b> (${l.qtd_torres} torres) — ${l.motivo} • ${l.estrategia} • Retenção ${l.duracao_retencao_dias}d</div>`).join('');
+        }
+        detLances.innerHTML = htmlDet;
       } else {
         detLances.classList.add('hidden');
       }
