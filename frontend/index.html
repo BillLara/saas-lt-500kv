@@ -286,6 +286,9 @@
         <!-- GRÁFICO SVG INTERATIVO DA CURVA S (4 SÉRIES + ENVELOPE DE GANHO) -->
         <div class="bg-slate-950/85 rounded-xl p-4 border border-slate-800 overflow-x-auto">
           <div id="svg-curva-s-container" class="min-w-[820px] w-full"></div>
+          <p class="mt-3 pt-2.5 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+            <strong class="text-cyan-300">Nota Metodológica (Marco 100% &amp; .mpp):</strong> A Baseline planejada (15/Out/23) e as projeções de tendência (Mitigada: 25/Out/23 | Inercial P80: 01/Nov/23) contemplam o ciclo completo até o comissionamento e entrega energizada da LT (ID 92 da EAP), preservando integralmente as datas originais do .mpp auditado.
+          </p>
         </div>
 
         <!-- QUADRO RESUMO: PRODUTIVIDADE BASELINE vs. REAL POR DISCIPLINA -->
@@ -889,6 +892,11 @@
             <tbody id="gov-eap-tabela-body" class="divide-y divide-slate-800/70"></tbody>
           </table>
         </div>
+
+        <!-- NOTA DE GOVERNANÇA NO RODAPÉ DO GANTT (.MPP) -->
+        <p class="pt-2.5 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+          <strong class="text-sky-300">Nota de Governança (.mpp):</strong> As barras superiores (Baseline) preservam integralmente as datas originais do cronograma contratual sem edição (término da construção no ID 61 em 10/Out/23 e comissionamento/entrega final no ID 92 em 15/Out/23). As projeções de tendência convergem no marco final de comissionamento (01/Nov/23), refletindo a entrega efetiva da Linha de Transmissão energizada.
+        </p>
       </div>
 
       <!-- EDITOR ESTRATÉGICO DA ORDEM DE BATALHA (OB-001 -> OB-002...) + REVISÃO DE BASELINE -->
@@ -2544,6 +2552,9 @@
           const gKey = _grupoDiscDeUid(p.uid_ms_project);
           if (avanco >= 99.9 || desvioGlobalDias <= 0 || !gKey) {
             fimTendMs = fimBlMs;
+          } else if (gKey === 'COMISSIONAMENTO') {
+            // Marco final de comissionamento/entrega (IDs 91 e 92) converge exatamente em inercialP80Ms (01/Nov/23 -> +17d sobre 15/Out/23)
+            fimTendMs = Math.max(fimBlMs, inercialP80Ms);
           } else {
             const m = discMeta[gKey];
             const b = discBounds[gKey];
@@ -2555,8 +2566,8 @@
             if (folga > 0) {
               desvioPacote = Math.max(0, desvioPacote - folga);
             }
-            // Garante que nenhum sub-pacote filho ultrapasse o teto projetado do seu grupo pai
-            fimTendMs = Math.min(b.capTendMs, Math.max(fimBlMs, _addDaysUTC(fimBlMs, desvioPacote)));
+            // Garante que nenhum sub-pacote filho ultrapasse o teto projetado do grupo pai nem 01/Nov/23
+            fimTendMs = Math.min(inercialP80Ms, b.capTendMs, Math.max(fimBlMs, _addDaysUTC(fimBlMs, desvioPacote)));
           }
         }
         const deslocDias = avanco >= 99.9 ? 0 : Math.max(0, Math.round((fimTendMs - fimBlMs) / 86400000));
