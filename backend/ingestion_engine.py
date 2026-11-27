@@ -3,6 +3,7 @@ import re
 import io
 import csv
 import math
+import zipfile
 import datetime
 import xml.etree.ElementTree as ET
 from typing import List, Dict, Any, Optional, Tuple
@@ -12,6 +13,12 @@ try:
     HAS_OPENPYXL = True
 except ImportError:
     HAS_OPENPYXL = False
+
+try:
+    from pypdf import PdfReader
+    HAS_PYPDF = True
+except ImportError:
+    HAS_PYPDF = False
 
 
 def _slugify(texto: str) -> str:
@@ -625,3 +632,532 @@ def gerar_projeto_sandbox_sintetico(
         }],
     )
     return bl, status_iniciais
+
+
+# ============================================================================
+# COMPLEMENTO FASE 2 (v2.2): EXTRATORES NATIVOS .KMZ/.KML E .PDF + CONSOLIDAÇÃO
+# ============================================================================
+
+_TERMOS_RESTRICAO_GEO = (
+    "embargo", "app", "reserva", "ambiental", "fundiario", "fundiário",
+    "bloqueio", "restricao", "restrição", "uc", "quilomb", "indigena", "indígena"
+)
+
+
+def _haversine_metros(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2.0) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2.0) ** 2
+    return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+
+
+def _ponto_no_poligono(lon: float, lat: float, poly: List[Tuple[float, float]]) -> bool:
+    if len(poly) < 3:
+        return False
+    inside = False
+    j = len(poly) - 1
+    for i in range(len(poly)):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        intersect = ((yi > lat) != (yj > lat)) and (lon < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi)
+        if intersect:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _local_tag(elem: ET.Element) -> str:
+    return elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
+
+
+def _child_text(elem: ET.Element, name: str) -> str:
+    for c in elem:
+        if _local_tag(c) == name:
+            return (c.text or "").strip()
+    return ""
+
+
+def _parse_kml_coords(coord_str: str) -> List[Tuple[float, float]]:
+    pts: List[Tuple[float, float]] = []
+    for token in re.split(r"\s+", (coord_str or "").strip()):
+        if not token:
+            continue
+        parts = token.split(",")
+        if len(parts) >= 2:
+            try:
+                lon = float(parts[0])
+                lat = float(parts[1])
+                pts.append((lon, lat))
+            except Exception:
+                continue
+    return pts
+
+
+def extrair_dados_kmz_kml(file_bytes: bytes, filename: str) -> Dict[str, Any]:
+    """
+    Extrator geoespacial nativo (.kmz / .kml) usando zipfile + xml.etree.ElementTree:
+    - Suporta namespaces KML 2.2 com e sem prefixo.
+    - Extrai Placemarks pontuais (<Point>) como torres com lat/lon/descrição.
+    - Calcula vãos sequenciais e extensão total (km) via fórmula de Haversine.
+    - Detecta polígonos de restrição (embargo, APP, reserva, ambiental, fundiário, bloqueio)
+      e sinaliza torres dentro ou próximas (<= 250m) como alerta de auditoria no Pré-Voo.
+    """
+    alertas: List[Dict[str, str]] = []
+    ext = os.path.splitext(filename or "")[1].lower()
+    kml_bytes = file_bytes
+
+    if ext == ".kmz" or file_bytes[:2] == b"PK":
+        try:
+            with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
+                kml_names = [n for n in zf.namelist() if n.lower().endswith(".kml")]
+                if not kml_names:
+                    return {"origem": "KMZ", "filename": filename, "torres": [], "qtd_torres": 0, "extensao_km": 0.0, "vao_medio_m": 0.0, "zonas_restricao": [], "torres_em_restricao": [], "alertas": [{"severidade": "AVISO", "titulo": f"KMZ sem KML interno ({filename})", "detalhe": "Nenhum arquivo .kml encontrado dentro do pacote ZIP."}]}
+                alvo = next((n for n in kml_names if os.path.basename(n).lower() == "doc.kml"), kml_names[0])
+                kml_bytes = zf.read(alvo)
+        except Exception as e:
+            return {"origem": "KMZ", "filename": filename, "torres": [], "qtd_torres": 0, "extensao_km": 0.0, "vao_medio_m": 0.0, "zonas_restricao": [], "torres_em_restricao": [], "alertas": [{"severidade": "AVISO", "titulo": f"Erro ao abrir KMZ ({filename})", "detalhe": str(e)}]}
+
+    try:
+        root = ET.fromstring(kml_bytes)
+    except Exception as e:
+        return {"origem": "KMZ", "filename": filename, "torres": [], "qtd_torres": 0, "extensao_km": 0.0, "vao_medio_m": 0.0, "zonas_restricao": [], "torres_em_restricao": [], "alertas": [{"severidade": "AVISO", "titulo": f"Erro ao ler XML KML ({filename})", "detalhe": str(e)}]}
+
+    pontos: List[Dict[str, Any]] = []
+    poligonos_restricao: List[Dict[str, Any]] = []
+
+    def _walk(node: ET.Element, folder_path: str = ""):
+        tag = _local_tag(node)
+        cur_folder = folder_path
+        if tag in ("Folder", "Document"):
+            fn = _child_text(node, "name")
+            if fn:
+                cur_folder = f"{folder_path} / {fn}".strip(" /")
+
+        if tag == "Placemark":
+            pm_name = _child_text(node, "name") or f"T-{len(pontos) + 1:03d}"
+            pm_desc = re.sub(r"<[^>]+>", " ", _child_text(node, "description")).strip()
+            ctx_lower = f"{cur_folder} {pm_name} {pm_desc}".lower()
+
+            # Verifica <Point>
+            pt_elem = next((e for e in node.iter() if _local_tag(e) == "Point"), None)
+            if pt_elem is not None:
+                c_elem = next((e for e in pt_elem.iter() if _local_tag(e) == "coordinates"), None)
+                coords = _parse_kml_coords(c_elem.text if c_elem is not None else "")
+                if coords:
+                    lon, lat = coords[0]
+                    eh_estaiada = any(k in ctx_lower for k in ("estaiad", "gnel", "estai"))
+                    eh_anc = any(k in ctx_lower for k in ("ancor", "anc", "vertice", "vértice", "mv", "portico", "pórtico"))
+                    fund_m = re.search(r"(tubul[aã]o|estaca\s+\w+|sapata|rocha|helicoidal)", ctx_lower)
+                    pontos.append({
+                        "codigo_projeto": pm_name[:32],
+                        "descricao": pm_desc[:220],
+                        "latitude": round(lat, 6),
+                        "longitude": round(lon, 6),
+                        "classificacao_mecanica": "ESTAIADA" if eh_estaiada else "AUTOPORTANTE",
+                        "arranjo_isolamento": "ANCORAGEM" if eh_anc else "SUSPENSAO",
+                        "tipo_fundacao": fund_m.group(1).title() if fund_m else "A Definir (KMZ)",
+                        "pasta_kml": cur_folder,
+                    })
+
+            # Verifica <Polygon> com termos de restrição fundiária/ambiental
+            poly_elem = next((e for e in node.iter() if _local_tag(e) == "Polygon"), None)
+            if poly_elem is not None and any(t in ctx_lower for t in _TERMOS_RESTRICAO_GEO):
+                c_elem = next((e for e in poly_elem.iter() if _local_tag(e) == "coordinates"), None)
+                ring = _parse_kml_coords(c_elem.text if c_elem is not None else "")
+                if len(ring) >= 3:
+                    poligonos_restricao.append({
+                        "nome": pm_name,
+                        "pasta": cur_folder,
+                        "descricao": pm_desc[:180],
+                        "vertices": ring,
+                    })
+            return
+
+        for child in node:
+            _walk(child, cur_folder)
+
+    _walk(root)
+
+    # Calcula vãos sequenciais via Haversine e verifica proximidade/interseção com polígonos de restrição
+    torres_finais: List[Dict[str, Any]] = []
+    vaos_m: List[float] = []
+    torres_em_restricao: List[Dict[str, Any]] = []
+
+    for idx, pt in enumerate(pontos):
+        if idx < len(pontos) - 1:
+            vao = _haversine_metros(pt["latitude"], pt["longitude"], pontos[idx + 1]["latitude"], pontos[idx + 1]["longitude"])
+            vao = round(vao, 1)
+            vaos_m.append(vao)
+        else:
+            vao = round(sum(vaos_m) / len(vaos_m), 1) if vaos_m else 420.0
+
+        restricoes_hit = []
+        for poly in poligonos_restricao:
+            dentro = _ponto_no_poligono(pt["longitude"], pt["latitude"], poly["vertices"])
+            prox_m = min(_haversine_metros(pt["latitude"], pt["longitude"], v[1], v[0]) for v in poly["vertices"])
+            if dentro or prox_m <= 250.0:
+                restricoes_hit.append({
+                    "zona": poly["nome"],
+                    "status": "DENTRO_DA_ZONA" if dentro else f"PROXIMA_{int(round(prox_m))}m"
+                })
+
+        if restricoes_hit:
+            torres_em_restricao.append({"torre": pt["codigo_projeto"], "zonas": restricoes_hit})
+
+        torres_finais.append({
+            "sequencia": idx + 1,
+            "codigo_projeto": pt["codigo_projeto"],
+            "modelo_estrutura": "AT-KMZ",
+            "classificacao_mecanica": pt["classificacao_mecanica"],
+            "arranjo_isolamento": "ANCORAGEM" if (idx == 0 or idx == len(pontos) - 1 or pt["arranjo_isolamento"] == "ANCORAGEM") else "SUSPENSAO",
+            "peso_aco_ton": 14.8 if pt["classificacao_mecanica"] == "AUTOPORTANTE" else 11.4,
+            "vao_vante_m": vao,
+            "tipo_fundacao": pt["tipo_fundacao"],
+            "frente_obra": "Frente 01" if idx < max(1, len(pontos) // 2) else "Frente 02",
+            "latitude": pt["latitude"],
+            "longitude": pt["longitude"],
+            "area_alagavel": any("app" in r["zona"].lower() or "alag" in r["zona"].lower() for r in restricoes_hit),
+            "observacoes_projeto": pt["descricao"] or (f"Restrição KMZ: {restricoes_hit[0]['zona']}" if restricoes_hit else ""),
+            "origem": "KMZ",
+        })
+
+    extensao_km = round(sum(vaos_m) / 1000.0, 3)
+    vao_medio_m = round(sum(vaos_m) / len(vaos_m), 1) if vaos_m else 0.0
+
+    if poligonos_restricao:
+        cods_af = [t["torre"] for t in torres_em_restricao[:10]]
+        alertas.append({
+            "severidade": "AVISO",
+            "titulo": f"KMZ: {len(poligonos_restricao)} zona(s) de restrição ambiental/fundiária detectada(s)",
+            "detalhe": (
+                f"Polígonos: {', '.join(p['nome'] for p in poligonos_restricao[:5])}. "
+                + (f"{len(torres_em_restricao)} torre(s) dentro ou a ≤250m: {', '.join(cods_af)}." if cods_af else "Nenhuma torre interceptada diretamente.")
+            )
+        })
+
+    return {
+        "origem": "KMZ",
+        "filename": filename,
+        "torres": torres_finais,
+        "qtd_torres": len(torres_finais),
+        "extensao_km": extensao_km,
+        "vao_medio_m": vao_medio_m,
+        "zonas_restricao": [{"nome": p["nome"], "pasta": p["pasta"]} for p in poligonos_restricao],
+        "torres_em_restricao": torres_em_restricao,
+        "alertas": alertas,
+    }
+
+
+def extrair_dados_pdf(file_bytes: bytes, filename: str) -> Dict[str, Any]:
+    """
+    Extrator documental & semântico (.pdf) para Engenharia de Transmissão via pypdf:
+    - Extrai texto de todas as páginas;
+    - Identifica Tensão (kV), Extensão (km), CAPEX / RAP / Multa Diária, Datas-marco,
+      quantitativos físicos (torres, aço em ton), tipologias de fundação e avanços por disciplina.
+    """
+    alertas: List[Dict[str, str]] = []
+    texto_completo = ""
+    num_paginas = 0
+
+    if HAS_PYPDF:
+        try:
+            reader = PdfReader(io.BytesIO(file_bytes))
+            num_paginas = len(reader.pages)
+            partes = []
+            for pg in reader.pages:
+                partes.append(pg.extract_text() or "")
+            texto_completo = "\n".join(partes)
+        except Exception as e:
+            alertas.append({"severidade": "AVISO", "titulo": f"Erro parcial ao ler PDF ({filename})", "detalhe": str(e)})
+    else:
+        texto_completo = file_bytes.decode("latin-1", errors="ignore")
+        alertas.append({"severidade": "AVISO", "titulo": "pypdf indisponível", "detalhe": "Leitura textual simplificada aplicada."})
+
+    txt_norm = re.sub(r"\s+", " ", texto_completo)
+    params: Dict[str, Any] = {}
+    quants: Dict[str, Any] = {}
+
+    # Tensão nominal (kV)
+    m_kv = re.search(r"\b(69|138|230|345|440|500|525|750|800)\s*kV\b", txt_norm, re.I)
+    if m_kv:
+        params["tensao_kv"] = int(m_kv.group(1))
+
+    # Extensão (km)
+    m_km = re.search(r"(?:extens[aã]o|comprimento|linha\s+de\s+transmiss[aã]o|lt)[^0-9]{0,35}(\d{1,4}(?:[\.,]\d{1,3})?)\s*km\b", txt_norm, re.I)
+    if not m_km:
+        m_km = re.search(r"\b(\d{1,4}[\.,]\d{1,3})\s*km\b", txt_norm, re.I)
+    if m_km:
+        params["extensao_km"] = _parse_float(m_km.group(1), 0.0)
+
+    # CAPEX / Valor Contratual (R$)
+    m_capex = re.search(r"(?:capex|valor\s+(?:global|do\s+contrato|epc)|pre[cç]o\s+contratual)[^R\$]{0,30}R\$\s*([\d\.,]+)\s*(milh[oõ]es|mm|bi)?", txt_norm, re.I)
+    if m_capex:
+        val = _parse_float(m_capex.group(1), 0.0)
+        un = (m_capex.group(2) or "").lower()
+        if un in ("mm", "milhoes", "milhões"):
+            val *= 1_000_000.0
+        elif un == "bi":
+            val *= 1_000_000_000.0
+        if val > 0:
+            params["capex_brl"] = round(val, 2)
+
+    # RAP e Multa Diária
+    m_rap = re.search(r"\bRAP\b[^R\$]{0,25}R\$\s*([\d\.,]+)\s*(milh[oõ]es|mm)?", txt_norm, re.I)
+    if m_rap:
+        v_rap = _parse_float(m_rap.group(1), 0.0)
+        if (m_rap.group(2) or "").lower() in ("mm", "milhoes", "milhões"):
+            v_rap *= 1_000_000.0
+        params["rap_brl"] = round(v_rap, 2)
+
+    m_multa = re.search(r"(?:multa\s+di[aá]ria|penalidade)[^R\$]{0,30}R\$\s*([\d\.,]+)", txt_norm, re.I)
+    if m_multa:
+        params["multa_diaria_brl"] = round(_parse_float(m_multa.group(1), 0.0), 2)
+
+    # Datas-marco / Energização contratual
+    m_dt_en = re.search(r"(?:energiza[cç][aã]o|comissionamento|t[eé]rmino\s+contratual|entrega\s+final)[^0-9]{0,30}(\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2})", txt_norm, re.I)
+    if m_dt_en:
+        params["data_energizacao_contratual"] = _parse_iso_date(m_dt_en.group(1))
+
+    # Quantitativos físicos: torres e aço (ton)
+    m_tor = re.search(r"\b(\d{1,4})\s+(?:torres?|estruturas?)\b", txt_norm, re.I)
+    if m_tor:
+        quants["qtd_torres"] = int(m_tor.group(1))
+
+    m_ton = re.search(r"\b(\d{1,3}(?:\.\d{3})*(?:,\d+)?|\d+(?:\.\d+)?)\s*(?:toneladas?|ton\b|t\s+de\s+a[cç]o)", txt_norm, re.I)
+    if m_ton:
+        quants["peso_aco_ton"] = round(_parse_float(m_ton.group(1), 0.0), 2)
+
+    # Tipologias de fundação mencionadas
+    fund_dict: Dict[str, int] = {}
+    for label, pat in (
+        ("Tubulão", r"tubul[aã]o"),
+        ("Estaca Escavada", r"estaca\s+escavada"),
+        ("Estaca Helicoidal", r"estaca\s+helicoidal"),
+        ("Estaca Raiz", r"estaca\s+raiz"),
+        ("Sapata", r"sapata"),
+        ("Estaiada", r"estaiada"),
+    ):
+        hits = len(re.findall(pat, txt_norm, re.I))
+        if hits > 0:
+            fund_dict[label] = hits
+
+    # Avanços físicos por disciplina
+    avancos: Dict[str, float] = {}
+    for disc, pat in (
+        ("Acesso", r"acessos?[^0-9%]{0,20}(\d{1,3}(?:[\.,]\d{1,2})?)\s*%"),
+        ("Fundação", r"funda[cç][aãõoe]+s?[^0-9%]{0,20}(\d{1,3}(?:[\.,]\d{1,2})?)\s*%"),
+        ("Montagem", r"montagem[^0-9%]{0,20}(\d{1,3}(?:[\.,]\d{1,2})?)\s*%"),
+        ("Lançamento", r"lan[cç]amento[^0-9%]{0,20}(\d{1,3}(?:[\.,]\d{1,2})?)\s*%"),
+    ):
+        ma = re.search(pat, txt_norm, re.I)
+        if ma:
+            avancos[disc] = min(100.0, _parse_float(ma.group(1), 0.0))
+
+    return {
+        "origem": "PDF",
+        "filename": filename,
+        "paginas": num_paginas,
+        "parametros_contratuais": params,
+        "quantitativos": quants,
+        "fundacoes_detectadas": fund_dict,
+        "avancos_disciplina_pct": avancos,
+        "alertas": alertas,
+    }
+
+
+def analisar_pacote_multi_fonte_pre_voo(
+    nome_exibicao: str,
+    codigo_contrato: str,
+    project_slug: str,
+    arquivos: List[Tuple[str, bytes]],
+) -> Dict[str, Any]:
+    """
+    Consolidação Multi-Fonte (.mpp/.xml + .xlsx/.csv + .kmz/.kml + .pdf) para o Pré-Voo (Dry-Run).
+    Cruza os parâmetros de todas as fontes anexadas mantendo etiqueta de rastreabilidade por campo.
+    """
+    slug_limpo = _slugify(project_slug or nome_exibicao)
+    schema_name = _schema_from_slug(slug_limpo)
+    alertas: List[Dict[str, str]] = []
+    fontes_lidas: List[str] = []
+    rastreabilidade: Dict[str, str] = {}
+
+    pacotes: List[Dict[str, Any]] = []
+    estruturas_xlsx: List[Dict[str, Any]] = []
+    meta_xlsx: Dict[str, Any] = {}
+    kmz_res: Optional[Dict[str, Any]] = None
+    pdf_res_list: List[Dict[str, Any]] = []
+
+    for fname, fbytes in arquivos:
+        ext = os.path.splitext(fname or "")[1].lower()
+        if ext in (".mpp", ".xml"):
+            if ext == ".xml" or fbytes.lstrip().startswith(b"<"):
+                pks, als = _extrair_cronograma_xml(fbytes)
+            else:
+                pks, als = _extrair_cronograma_mpp_binario(fbytes, fname)
+            if pks:
+                pacotes = pks
+                if "MPP/XML" not in fontes_lidas:
+                    fontes_lidas.append("MPP/XML")
+            alertas.extend(als)
+        elif ext in (".xlsx", ".xlsm", ".xls", ".csv"):
+            ests, meta, als = _extrair_lista_construcao(fbytes, fname)
+            if ests:
+                estruturas_xlsx = ests
+                meta_xlsx = meta
+                if "XLSX/CSV" not in fontes_lidas:
+                    fontes_lidas.append("XLSX/CSV")
+            alertas.extend(als)
+        elif ext in (".kmz", ".kml"):
+            kr = extrair_dados_kmz_kml(fbytes, fname)
+            if kr["qtd_torres"] > 0 or kr["zonas_restricao"]:
+                kmz_res = kr
+                if "KMZ/KML" not in fontes_lidas:
+                    fontes_lidas.append("KMZ/KML")
+            alertas.extend(kr.get("alertas", []))
+        elif ext == ".pdf":
+            pr = extrair_dados_pdf(fbytes, fname)
+            pdf_res_list.append(pr)
+            if "PDF" not in fontes_lidas:
+                fontes_lidas.append("PDF")
+            alertas.extend(pr.get("alertas", []))
+
+    # Se não houve .mpp/.xml no pacote, gera EAP base editável
+    if not pacotes:
+        pacotes, al_fb = _extrair_cronograma_mpp_binario(b"", "eap_padrao.mpp")
+        alertas.append({"severidade": "INFO", "titulo": "Cronograma .mpp/.xml não anexado", "detalhe": "Gerada EAP linear padrão editável no Pré-Voo."})
+
+    # Consolidação de Estruturas: XLSX + coordenadas do KMZ, ou KMZ direto, ou PDF/default
+    estruturas: List[Dict[str, Any]] = []
+    torres_georref_qtd = 0
+    extensao_kmz = 0.0
+    vao_medio_kmz = 0.0
+
+    if estruturas_xlsx and kmz_res and kmz_res["torres"]:
+        kmz_by_cod = {t["codigo_projeto"].upper(): t for t in kmz_res["torres"]}
+        for idx, e in enumerate(estruturas_xlsx):
+            k = kmz_by_cod.get(e["codigo_projeto"].upper()) or (kmz_res["torres"][idx] if idx < len(kmz_res["torres"]) else None)
+            if k:
+                e["latitude"] = k["latitude"]
+                e["longitude"] = k["longitude"]
+                torres_georref_qtd += 1
+        estruturas = estruturas_xlsx
+        extensao_kmz = kmz_res["extensao_km"]
+        vao_medio_kmz = kmz_res["vao_medio_m"]
+        rastreabilidade["qtd_torres"] = "XLSX/CSV + KMZ"
+        rastreabilidade["extensao_total_km"] = "KMZ" if extensao_kmz > 0 else "XLSX/CSV"
+    elif kmz_res and kmz_res["torres"]:
+        estruturas = kmz_res["torres"]
+        torres_georref_qtd = len(estruturas)
+        extensao_kmz = kmz_res["extensao_km"]
+        vao_medio_kmz = kmz_res["vao_medio_m"]
+        rastreabilidade["qtd_torres"] = "KMZ"
+        rastreabilidade["extensao_total_km"] = "KMZ"
+    elif estruturas_xlsx:
+        estruturas = estruturas_xlsx
+        rastreabilidade["qtd_torres"] = "XLSX/CSV"
+        rastreabilidade["extensao_total_km"] = "XLSX/CSV"
+
+    # Consolidar PDFs (tensão, extensão, CAPEX, energização, fundações, avanços)
+    pdf_params: Dict[str, Any] = {}
+    pdf_quants: Dict[str, Any] = {}
+    pdf_fundacoes: Dict[str, int] = {}
+    pdf_avancos: Dict[str, float] = {}
+    for pr in pdf_res_list:
+        pdf_params.update({k: v for k, v in pr.get("parametros_contratuais", {}).items() if v is not None})
+        pdf_quants.update({k: v for k, v in pr.get("quantitativos", {}).items() if v is not None})
+        for fk, fv in pr.get("fundacoes_detectadas", {}).items():
+            pdf_fundacoes[fk] = pdf_fundacoes.get(fk, 0) + fv
+        pdf_avancos.update(pr.get("avancos_disciplina_pct", {}))
+
+    if not estruturas:
+        n_def = int(pdf_quants.get("qtd_torres") or 24)
+        n_def = max(4, min(300, n_def))
+        for i in range(1, n_def + 1):
+            estruturas.append({
+                "sequencia": i,
+                "codigo_projeto": f"{i}/1",
+                "modelo_estrutura": f"AT-{pdf_params.get('tensao_kv', 230)}",
+                "classificacao_mecanica": "ESTAIADA" if i % 4 == 0 else "AUTOPORTANTE",
+                "arranjo_isolamento": "ANCORAGEM" if (i == 1 or i == n_def or i % 6 == 0) else "SUSPENSAO",
+                "peso_aco_ton": 14.5,
+                "vao_vante_m": 440.0,
+                "tipo_fundacao": next(iter(pdf_fundacoes.keys()), "Estaca / Sapata Padrão"),
+                "frente_obra": "Frente 01" if i <= n_def // 2 else "Frente 02",
+                "latitude": round(-21.72 - i * 0.0035, 6),
+                "longitude": round(-41.08 - i * 0.0042, 6),
+            })
+        rastreabilidade["qtd_torres"] = "PDF" if pdf_quants.get("qtd_torres") else "PADRÃO"
+
+    datas_ini = [p["data_inicio_planejada"] for p in pacotes if p.get("data_inicio_planejada")]
+    datas_fim = [p["data_fim_planejada"] for p in pacotes if p.get("data_fim_planejada")]
+    dt_ini_bl = min(datas_ini) if datas_ini else datetime.date.today().isoformat()
+    dt_fim_bl = max(datas_fim) if datas_fim else (datetime.date.today() + datetime.timedelta(days=300)).isoformat()
+    rastreabilidade["data_fim_bl"] = "MPP/XML" if "MPP/XML" in fontes_lidas else "PADRÃO"
+
+    if pdf_params.get("data_energizacao_contratual") and "MPP/XML" not in fontes_lidas:
+        dt_fim_bl = pdf_params["data_energizacao_contratual"]
+        rastreabilidade["data_fim_bl"] = "PDF"
+
+    marco_100 = next(
+        (p for p in reversed(pacotes) if any(k in p["nome_pacote"].upper() for k in ("ENTREGA", "COMISSION", "ENERGIZ"))),
+        pacotes[-1]
+    )
+
+    ext_km = extensao_kmz if extensao_kmz > 0 else (
+        float(pdf_params["extensao_km"]) if pdf_params.get("extensao_km") else round(sum(e["vao_vante_m"] for e in estruturas) / 1000.0, 3)
+    )
+    if extensao_kmz <= 0 and pdf_params.get("extensao_km"):
+        rastreabilidade["extensao_total_km"] = "PDF"
+
+    peso_total = float(pdf_quants["peso_aco_ton"]) if (pdf_quants.get("peso_aco_ton") and not estruturas_xlsx) else round(sum(e["peso_aco_ton"] for e in estruturas), 2)
+    rastreabilidade["peso_total_ton"] = "PDF" if (pdf_quants.get("peso_aco_ton") and not estruturas_xlsx) else ("XLSX/CSV" if estruturas_xlsx else "ESTIMADO")
+
+    capex_est = float(pdf_params["capex_brl"]) if pdf_params.get("capex_brl") else round(max(18_000_000.0, ext_km * 4_250_000.0), 2)
+    rastreabilidade["capex_estimado_brl"] = "PDF" if pdf_params.get("capex_brl") else "ESTIMADO"
+
+    if pdf_params.get("tensao_kv"):
+        rastreabilidade["tensao_kv"] = "PDF"
+
+    fundacoes_cons = dict(meta_xlsx.get("fundacoes_detectadas") or {})
+    for fk, fv in pdf_fundacoes.items():
+        fundacoes_cons[f"{fk} (PDF)"] = fv
+
+    return {
+        "dry_run": True,
+        "fontes_lidas": fontes_lidas,
+        "rastreabilidade_campos": rastreabilidade,
+        "projeto_meta": {
+            "nome_exibicao": nome_exibicao.strip(),
+            "codigo_contrato": (codigo_contrato or f"CTR-{slug_limpo.upper()[:10]}").strip(),
+            "project_slug": slug_limpo,
+            "schema_name": schema_name,
+        },
+        "resumo_extraido": {
+            "qtd_pacotes_eap": len(pacotes),
+            "data_inicio_bl": dt_ini_bl,
+            "data_fim_bl": dt_fim_bl,
+            "data_corte": dt_ini_bl,
+            "marco_100pct_nome": marco_100["nome_pacote"],
+            "marco_100pct_data": pdf_params.get("data_energizacao_contratual") or marco_100["data_fim_planejada"],
+            "qtd_torres": len(estruturas),
+            "torres_georreferenciadas": torres_georref_qtd,
+            "extensao_kmz_km": extensao_kmz,
+            "vao_medio_kmz_m": vao_medio_kmz,
+            "peso_total_ton": round(peso_total, 2),
+            "extensao_total_km": round(ext_km, 3),
+            "tensao_kv": pdf_params.get("tensao_kv"),
+            "capex_estimado_brl": round(capex_est, 2),
+            "rap_brl": pdf_params.get("rap_brl"),
+            "multa_diaria_brl": pdf_params.get("multa_diaria_brl"),
+            "fundacoes_detectadas": fundacoes_cons,
+            "avancos_pdf_pct": pdf_avancos,
+            "zonas_restricao_kmz": kmz_res.get("zonas_restricao", []) if kmz_res else [],
+            "torres_em_restricao_kmz": kmz_res.get("torres_em_restricao", []) if kmz_res else [],
+            "colunas_mapeadas": meta_xlsx.get("colunas_mapeadas", {}),
+        },
+        "alertas_auditoria": alertas,
+        "pacotes_eap": pacotes,
+        "estruturas": estruturas,
+    }

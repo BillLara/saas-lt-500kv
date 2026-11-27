@@ -34,12 +34,14 @@ from ai_engine.monte_carlo import (
 try:
     from backend.ingestion_engine import (
         analisar_arquivos_brutos_pre_voo,
+        analisar_pacote_multi_fonte_pre_voo,
         construir_baseline_completa_projeto,
         gerar_projeto_sandbox_sintetico,
     )
 except ImportError:
     from ingestion_engine import (
         analisar_arquivos_brutos_pre_voo,
+        analisar_pacote_multi_fonte_pre_voo,
         construir_baseline_completa_projeto,
         gerar_projeto_sandbox_sintetico,
     )
@@ -779,13 +781,21 @@ def _popular_dados_iniciais_schema_projeto(
     conn.close()
 
 
+class ArquivoBrutoItem(BaseModel):
+    nome: str
+    conteudo_b64: str
+
+
 class AnalisarBrutoInput(BaseModel):
     nome_exibicao: str
     codigo_contrato: str = ""
     project_slug: str = ""
     senha_projeto: str = ""
-    arquivo_mpp_nome: str
-    arquivo_mpp_b64: str
+    # Novo formato multi-fonte (aceita .mpp, .xml, .xlsx, .xls, .csv, .kmz, .kml, .pdf simultaneamente)
+    arquivos: Optional[List[ArquivoBrutoItem]] = None
+    # Retrocompatibilidade com formato anterior de 2 campos
+    arquivo_mpp_nome: Optional[str] = None
+    arquivo_mpp_b64: Optional[str] = None
     arquivo_lista_nome: Optional[str] = None
     arquivo_lista_b64: Optional[str] = None
 
@@ -852,27 +862,40 @@ def trocar_projeto_master(payload: TrocarProjetoInput, admin_ctx: Dict[str, Any]
 
 @app.post("/api/admin/projetos/analisar-bruto")
 def analisar_projeto_bruto_pre_voo(payload: AnalisarBrutoInput, admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
-    """Etapa 1 (Dry-Run / Pré-Voo): Analisa arquivos brutos (.mpp/.xml + .xlsx/.csv) sem gravar no banco."""
-    try:
-        mpp_raw = base64.b64decode(payload.arquivo_mpp_b64.split(",")[-1])
-    except Exception:
-        raise HTTPException(status_code=400, detail="Arquivo .mpp/.xml inválido (base64 corrompido).")
+    """
+    Etapa 1 (Dry-Run / Pré-Voo Multi-Fonte):
+    Aceita múltiplos arquivos brutos simultâneos (.mpp, .xml, .xlsx, .xls, .csv, .kmz, .kml, .pdf),
+    cruza e consolida todas as informações sem gravar no banco.
+    """
+    pacote_arquivos = []
+    if payload.arquivos:
+        for item in payload.arquivos:
+            try:
+                raw = base64.b64decode(item.conteudo_b64.split(",")[-1])
+                pacote_arquivos.append((item.nome, raw))
+            except Exception:
+                raise HTTPException(status_code=400, detail=f"Arquivo '{item.nome}' inválido (base64 corrompido).")
 
-    lista_raw = None
-    if payload.arquivo_lista_b64:
+    if payload.arquivo_mpp_b64 and payload.arquivo_mpp_nome:
         try:
-            lista_raw = base64.b64decode(payload.arquivo_lista_b64.split(",")[-1])
+            pacote_arquivos.append((payload.arquivo_mpp_nome, base64.b64decode(payload.arquivo_mpp_b64.split(",")[-1])))
+        except Exception:
+            raise HTTPException(status_code=400, detail="Arquivo .mpp/.xml inválido (base64 corrompido).")
+
+    if payload.arquivo_lista_b64 and payload.arquivo_lista_nome:
+        try:
+            pacote_arquivos.append((payload.arquivo_lista_nome, base64.b64decode(payload.arquivo_lista_b64.split(",")[-1])))
         except Exception:
             raise HTTPException(status_code=400, detail="Planilha de Lista de Construção inválida.")
 
-    return analisar_arquivos_brutos_pre_voo(
+    if not pacote_arquivos:
+        raise HTTPException(status_code=400, detail="Envie pelo menos um arquivo bruto (.mpp, .xml, .xlsx, .csv, .kmz, .kml ou .pdf).")
+
+    return analisar_pacote_multi_fonte_pre_voo(
         nome_exibicao=payload.nome_exibicao,
         codigo_contrato=payload.codigo_contrato,
         project_slug=payload.project_slug,
-        mpp_bytes=mpp_raw,
-        mpp_filename=payload.arquivo_mpp_nome,
-        lista_bytes=lista_raw,
-        lista_filename=payload.arquivo_lista_nome,
+        arquivos=pacote_arquivos,
     )
 
 

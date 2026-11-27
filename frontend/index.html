@@ -120,16 +120,16 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-slate-800">
-            <div class="p-3.5 rounded-xl bg-slate-950/80 border border-sky-500/40 space-y-2">
-              <label class="block text-sky-300 font-bold uppercase text-[10px]">1. Cronograma Bruto (.mpp ou .xml MS Project) *</label>
-              <input type="file" id="wiz-file-mpp" accept=".mpp,.xml" class="w-full text-slate-300 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-500/20 file:text-sky-300 file:font-bold" />
-              <p class="text-[10px] text-slate-400">Extrai automaticamente EAP, datas Baseline, folga CPM e marco 100%.</p>
-            </div>
-            <div class="p-3.5 rounded-xl bg-slate-950/80 border border-purple-500/40 space-y-2">
-              <label class="block text-purple-300 font-bold uppercase text-[10px]">2. Lista de Construção / Fundações (.xlsx / .csv — Opcional)</label>
-              <input type="file" id="wiz-file-lista" accept=".xlsx,.xlsm,.csv" class="w-full text-slate-300 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-purple-500/20 file:text-purple-300 file:font-bold" />
-              <p class="text-[10px] text-slate-400">Mapeamento inteligente de torres, pesos (ton), vãos (m/km) e fundações.</p>
+          <div class="pt-2 border-t border-slate-800 space-y-2.5">
+            <div class="p-4 rounded-xl bg-slate-950/85 border border-sky-500/45 space-y-2">
+              <label class="block text-sky-300 font-bold uppercase text-[10.5px]">
+                📦 Pacote Misto de Arquivos Brutos do Contrato (.mpp, .xml, .xlsx, .xls, .csv, .kmz, .kml, .pdf) *
+              </label>
+              <input type="file" id="wiz-files-pacote" multiple accept=".mpp,.xml,.xlsx,.xls,.csv,.kmz,.kml,.pdf" onchange="atualizarListaArquivosWizard()" class="w-full text-slate-300 file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:bg-sky-500/20 file:text-sky-300 file:font-bold cursor-pointer" />
+              <p class="text-[10.5px] text-slate-400">
+                Selecione um ou vários arquivos de uma só vez: <b>Cronograma (.mpp/.xml)</b>, <b>Traçado Georreferenciado (.kmz/.kml)</b>, <b>Contrato/Memorial (.pdf)</b> e <b>Lista de Construção/Fundações (.xlsx/.csv)</b>.
+              </p>
+              <div id="wiz-files-preview" class="flex flex-wrap gap-1.5 pt-1"></div>
             </div>
           </div>
 
@@ -145,6 +145,7 @@
 
         <!-- PASSO 2: CONFERÊNCIA PRÉ-VOO INTELIGENTE -->
         <div id="wiz-step-2" class="hidden space-y-4">
+          <div id="wiz-prevoo-fontes" class="flex flex-wrap items-center gap-2"></div>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="wiz-prevoo-kpis"></div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
@@ -3323,27 +3324,43 @@
       el.classList.remove('hidden');
     }
 
+    function atualizarListaArquivosWizard() {
+      const inp = document.getElementById('wiz-files-pacote');
+      const div = document.getElementById('wiz-files-preview');
+      if (!inp || !div) return;
+      const files = Array.from(inp.files || []);
+      div.innerHTML = files.map(f => {
+        const ext = (f.name.split('.').pop() || '').toUpperCase();
+        const cor = (ext === 'KMZ' || ext === 'KML') ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+          : (ext === 'PDF' ? 'bg-rose-500/20 text-rose-300 border-rose-400/50'
+          : (ext === 'MPP' || ext === 'XML' ? 'bg-sky-500/20 text-sky-300 border-sky-400/50' : 'bg-purple-500/20 text-purple-300 border-purple-400/50'));
+        return `<span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${cor}">[${ext}] ${f.name}</span>`;
+      }).join('');
+    }
+
     async function executarAnalisePreVoo() {
       document.getElementById('wiz-msg-erro').classList.add('hidden');
       const nome = (document.getElementById('wiz-nome').value || '').trim();
       const contrato = (document.getElementById('wiz-contrato').value || '').trim();
       const slug = (document.getElementById('wiz-slug').value || '').trim();
       const senha = (document.getElementById('wiz-senha').value || '').trim();
-      const fMpp = document.getElementById('wiz-file-mpp').files[0];
-      const fLista = document.getElementById('wiz-file-lista').files[0];
+      const files = Array.from((document.getElementById('wiz-files-pacote') || {}).files || []);
 
       if (!nome || !slug || senha.length < 4) {
         return _mostrarErroWizard('Preencha Nome do Empreendimento, Slug e Senha (mínimo 4 caracteres).');
       }
-      if (!fMpp) {
-        return _mostrarErroWizard('Selecione o arquivo bruto de cronograma (.mpp ou .xml) — ou use "Gerar Projeto Sandbox de Teste".');
+      if (!files.length) {
+        return _mostrarErroWizard('Selecione ao menos um arquivo bruto (.mpp, .xml, .xlsx, .csv, .kmz, .kml ou .pdf) — ou use "Gerar Projeto Sandbox de Teste".');
       }
 
       const btn = document.getElementById('btn-wiz-analisar');
-      btn.disabled = true; btn.textContent = '⏳ Analisando arquivos (Pré-Voo)...';
+      btn.disabled = true; btn.textContent = '⏳ Analisando pacote multi-fonte (Pré-Voo)...';
       try {
-        const mppB64 = await _lerArquivoBase64(fMpp);
-        const listaB64 = fLista ? await _lerArquivoBase64(fLista) : null;
+        const arquivosPayload = [];
+        for (const f of files) {
+          const b64 = await _lerArquivoBase64(f);
+          arquivosPayload.push({ nome: f.name, conteudo_b64: b64 });
+        }
         const res = await fetch('/api/admin/projetos/analisar-bruto', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -3352,10 +3369,7 @@
             codigo_contrato: contrato || ('CTR-' + slug.toUpperCase().slice(0, 10)),
             project_slug: slug,
             senha_projeto: senha,
-            arquivo_mpp_nome: fMpp.name,
-            arquivo_mpp_b64: mppB64,
-            arquivo_lista_nome: fLista ? fLista.name : null,
-            arquivo_lista_b64: listaB64
+            arquivos: arquivosPayload
           })
         });
         const data = await res.json();
@@ -3373,11 +3387,31 @@
     function renderizarPasso2PreVoo(d) {
       const r = d.resumo_extraido || {};
       const m = d.projeto_meta || {};
+      const fontes = d.fontes_lidas || [];
+      const rast = d.rastreabilidade_campos || {};
+
+      // Badges de fontes lidas com sucesso (MPP/XML, KMZ/KML, PDF, XLSX/CSV)
+      const todasFontes = [
+        { key: 'MPP/XML', cor: 'bg-sky-500/20 text-sky-300 border-sky-400/50' },
+        { key: 'KMZ/KML', cor: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50' },
+        { key: 'PDF', cor: 'bg-rose-500/20 text-rose-300 border-rose-400/50' },
+        { key: 'XLSX/CSV', cor: 'bg-purple-500/20 text-purple-300 border-purple-400/50' }
+      ];
+      const fontesEl = document.getElementById('wiz-prevoo-fontes');
+      if (fontesEl) {
+        fontesEl.innerHTML = `<span class="text-[10px] font-bold text-slate-400 uppercase">Fontes Consolidadas:</span>` +
+          todasFontes.map(f => {
+            const ativo = fontes.includes(f.key);
+            return `<span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${ativo ? f.cor : 'bg-slate-900 text-slate-600 border-slate-800'}">${ativo ? '✓ ' : ''}${f.key}</span>`;
+          }).join('') +
+          (r.tensao_kv ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/50 font-mono text-[10px] font-bold">⚡ ${r.tensao_kv} kV [${rast.tensao_kv || 'PDF'}]</span>` : '');
+      }
+
       document.getElementById('wiz-prevoo-kpis').innerHTML = `
-        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Schema Isolado</span><strong class="text-emerald-300 font-mono text-xs">${m.schema_name}</strong></div>
-        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Pacotes EAP</span><strong class="text-sky-300 font-mono text-sm">${r.qtd_pacotes_eap} pacotes</strong></div>
-        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Torres &amp; Aço</span><strong class="text-white font-mono text-xs">${r.qtd_torres} torres • ${r.peso_total_ton} t</strong></div>
-        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Extensão / Marco 100%</span><strong class="text-amber-300 font-mono text-xs">${r.extensao_total_km} km • ${r.marco_100pct_data}</strong></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Schema Isolado</span><strong class="text-emerald-300 font-mono text-xs">${m.schema_name}</strong><span class="text-[9.5px] text-slate-500 block">${r.qtd_pacotes_eap} pacotes EAP</span></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Torres &amp; Georref. [${rast.qtd_torres || 'AUTO'}]</span><strong class="text-white font-mono text-xs">${r.qtd_torres} torres (${r.torres_georreferenciadas || 0} GPS)</strong><span class="text-[9.5px] text-slate-400 block">${r.peso_total_ton} ton aço</span></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Extensão Traçado [${rast.extensao_total_km || 'AUTO'}]</span><strong class="text-sky-300 font-mono text-xs">${r.extensao_total_km} km</strong><span class="text-[9.5px] text-slate-400 block">${r.vao_medio_kmz_m ? 'Vão médio KMZ: ' + r.vao_medio_kmz_m + ' m' : 'Marco 100%: ' + r.marco_100pct_data}</span></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">CAPEX [${rast.capex_estimado_brl || 'EST.'}]</span><strong class="text-amber-300 font-mono text-xs">${formatBRL(r.capex_estimado_brl || 0)}</strong><span class="text-[9.5px] text-slate-400 block">${(r.zonas_restricao_kmz || []).length} zona(s) restr. KMZ</span></div>
       `;
       document.getElementById('wiz-edit-inicio').value = r.data_inicio_bl || '';
       document.getElementById('wiz-edit-fim').value = r.data_fim_bl || '';
@@ -3394,7 +3428,7 @@
 
       document.getElementById('wiz-step-1').classList.add('hidden');
       document.getElementById('wiz-step-2').classList.remove('hidden');
-      document.getElementById('wiz-titulo-etapa').textContent = 'Passo 2 de 2 — Conferência Pré-Voo Inteligente (Editável)';
+      document.getElementById('wiz-titulo-etapa').textContent = 'Passo 2 de 2 — Conferência Pré-Voo Inteligente (Multi-Fonte)';
     }
 
     async function confirmarProvisionarNovoProjeto() {
