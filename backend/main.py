@@ -837,6 +837,7 @@ class TrocarProjetoInput(BaseModel):
 
 
 @app.post("/api/auth/trocar-projeto")
+@app.post("/api/auth/switch-project")
 def trocar_projeto_master(payload: TrocarProjetoInput, admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
     """Permite ao perfil admin (Master) alternar rapidamente entre projetos sem redigitar a senha master."""
     slug = (payload.project_slug or "").strip().lower()
@@ -968,6 +969,17 @@ def confirmar_e_provisionar_projeto(payload: ConfirmarProjetoInput, admin_ctx: D
     prov = provisionar_schema_projeto(schema_name)
     _popular_dados_iniciais_schema_projeto(schema_name, bl_data)
 
+    new_claims = {
+        "sub": slug,
+        "nome_exibicao": payload.nome_exibicao.strip(),
+        "codigo_contrato": payload.codigo_contrato.strip(),
+        "schema_name": schema_name,
+        "is_demo": False,
+        "indice_maturidade_base": mat_val,
+        "role": "admin",
+    }
+    new_token = create_jwt_token(new_claims, expires_hours=12)
+
     return {
         "sucesso": True,
         "project_slug": slug,
@@ -975,6 +987,17 @@ def confirmar_e_provisionar_projeto(payload: ConfirmarProjetoInput, admin_ctx: D
         "nome_exibicao": payload.nome_exibicao.strip(),
         "codigo_contrato": payload.codigo_contrato.strip(),
         "indice_maturidade_base": mat_val,
+        "access_token": new_token,
+        "token_type": "bearer",
+        "projeto": {
+            "sub": slug,
+            "project_slug": slug,
+            "nome_exibicao": payload.nome_exibicao.strip(),
+            "codigo_contrato": payload.codigo_contrato.strip(),
+            "is_demo": False,
+            "indice_maturidade_base": mat_val,
+            "role": "admin",
+        },
         "provisionamento": prov,
     }
 
@@ -1017,6 +1040,17 @@ def criar_projeto_sandbox_teste(payload: CriarSandboxInput = Body(default=CriarS
     prov = provisionar_schema_projeto(schema_name)
     _popular_dados_iniciais_schema_projeto(schema_name, bl_data, status_iniciais=status_iniciais)
 
+    sbx_claims = {
+        "sub": slug,
+        "nome_exibicao": payload.nome_exibicao,
+        "codigo_contrato": payload.codigo_contrato,
+        "schema_name": schema_name,
+        "is_demo": False,
+        "indice_maturidade_base": 90.0,
+        "role": "admin",
+    }
+    sbx_token = create_jwt_token(sbx_claims, expires_hours=12)
+
     return {
         "sucesso": True,
         "project_slug": slug,
@@ -1024,6 +1058,17 @@ def criar_projeto_sandbox_teste(payload: CriarSandboxInput = Body(default=CriarS
         "nome_exibicao": payload.nome_exibicao,
         "codigo_contrato": payload.codigo_contrato,
         "senha_acesso": payload.senha_projeto,
+        "access_token": sbx_token,
+        "token_type": "bearer",
+        "projeto": {
+            "sub": slug,
+            "project_slug": slug,
+            "nome_exibicao": payload.nome_exibicao,
+            "codigo_contrato": payload.codigo_contrato,
+            "is_demo": False,
+            "indice_maturidade_base": 90.0,
+            "role": "admin",
+        },
         "provisionamento": prov,
     }
 

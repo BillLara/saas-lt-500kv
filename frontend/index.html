@@ -3189,15 +3189,46 @@
     }
 
     // =========================================================================
-    // FASE 1 v2.2 — AUTENTICAÇÃO SELETIVA POR PROJETO (JWT + SESSIONSTORAGE)
+    // FASE 1 v2.2 — AUTENTICAÇÃO SELETIVA POR PROJETO (JWT + AUTH_FETCH)
     // =========================================================================
     const _rawFetch = window.fetch.bind(window);
-    window.fetch = async function(input, init) {
+
+    function getAuthToken() {
+      return sessionStorage.getItem('preditivo_jwt_token') || localStorage.getItem('preditivo_jwt_token') || '';
+    }
+
+    function getProjetoAtivoStorage() {
+      const raw = sessionStorage.getItem('preditivo_projeto_ativo') || localStorage.getItem('preditivo_projeto_ativo');
+      if (!raw) return null;
+      try { return JSON.parse(raw); } catch (e) { return null; }
+    }
+
+    function salvarSessaoAuth(accessToken, projeto) {
+      if (accessToken) {
+        sessionStorage.setItem('preditivo_jwt_token', accessToken);
+        localStorage.setItem('preditivo_jwt_token', accessToken);
+      }
+      if (projeto) {
+        const s = JSON.stringify(projeto);
+        sessionStorage.setItem('preditivo_projeto_ativo', s);
+        localStorage.setItem('preditivo_projeto_ativo', s);
+      }
+    }
+
+    function limparSessaoAuth() {
+      sessionStorage.removeItem('preditivo_jwt_token');
+      sessionStorage.removeItem('preditivo_projeto_ativo');
+      localStorage.removeItem('preditivo_jwt_token');
+      localStorage.removeItem('preditivo_projeto_ativo');
+    }
+
+    async function authFetch(input, init) {
       const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-      const needsAuth = urlStr.startsWith('/api/') && !urlStr.startsWith('/api/auth/');
+      const isPublicAuth = urlStr.startsWith('/api/auth/login') || urlStr.startsWith('/api/auth/projetos-publicos');
+      const needsAuth = urlStr.startsWith('/api/') && !isPublicAuth;
       let opts = init ? { ...init } : {};
       if (needsAuth) {
-        const tok = sessionStorage.getItem('preditivo_jwt_token');
+        const tok = getAuthToken();
         const hdrs = new Headers(opts.headers || {});
         if (tok && !hdrs.has('Authorization')) {
           hdrs.set('Authorization', `Bearer ${tok}`);
@@ -3205,11 +3236,13 @@
         opts.headers = hdrs;
       }
       const resp = await _rawFetch(input, opts);
-      if (needsAuth && resp.status === 401) {
+      if (needsAuth && resp.status === 401 && !urlStr.startsWith('/api/auth/trocar-projeto') && !urlStr.startsWith('/api/auth/switch-project')) {
         sairOuTrocarProjeto('Sessão expirada ou não autenticada. Faça login novamente.');
       }
       return resp;
-    };
+    }
+
+    window.fetch = authFetch;
 
     function atualizarCrachaECarimbosProjeto(proj) {
       if (!proj) return;
@@ -3288,15 +3321,18 @@
     async function trocarProjetoRapidoMaster(slugDestino) {
       if (!slugDestino) return;
       try {
-        const res = await fetch('/api/auth/trocar-projeto', {
+        const res = await authFetch('/api/auth/trocar-projeto', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ project_slug: slugDestino })
         });
+        if (res.status === 401) {
+          await sairOuTrocarProjeto('Sessão expirada. Faça login novamente no projeto selecionado.', slugDestino);
+          return;
+        }
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Falha ao trocar projeto.');
-        sessionStorage.setItem('preditivo_jwt_token', data.access_token);
-        sessionStorage.setItem('preditivo_projeto_ativo', JSON.stringify(data.projeto));
+        salvarSessaoAuth(data.access_token, data.projeto);
         if (window.whatIfState) {
           window.whatIfState.bloqueios = [];
           window.whatIfState.ultimoResultado = null;
@@ -3567,7 +3603,18 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Falha ao provisionar projeto.');
         fecharWizardNovoProjeto();
-        await trocarProjetoRapidoMaster(data.project_slug);
+        if (data.access_token && data.projeto) {
+          salvarSessaoAuth(data.access_token, data.projeto);
+          if (window.whatIfState) {
+            window.whatIfState.bloqueios = [];
+            window.whatIfState.ultimoResultado = null;
+            window.whatIfState.ultimoPayload = null;
+          }
+          atualizarCrachaECarimbosProjeto(data.projeto);
+          await carregarCockpit();
+        } else {
+          await trocarProjetoRapidoMaster(data.project_slug);
+        }
       } catch (e) {
         _mostrarErroWizard(e.message || 'Erro ao confirmar provisionamento.');
       } finally {
@@ -3579,7 +3626,7 @@
       const btn = document.getElementById('btn-wiz-sandbox');
       btn.disabled = true; btn.textContent = '⏳ Provisionando Sandbox...';
       try {
-        const res = await fetch('/api/admin/projetos/criar-sandbox-teste', {
+        const res = await authFetch('/api/admin/projetos/criar-sandbox-teste', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({})
@@ -3587,7 +3634,18 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Falha ao criar sandbox.');
         fecharWizardNovoProjeto();
-        await trocarProjetoRapidoMaster(data.project_slug);
+        if (data.access_token && data.projeto) {
+          salvarSessaoAuth(data.access_token, data.projeto);
+          if (window.whatIfState) {
+            window.whatIfState.bloqueios = [];
+            window.whatIfState.ultimoResultado = null;
+            window.whatIfState.ultimoPayload = null;
+          }
+          atualizarCrachaECarimbosProjeto(data.projeto);
+          await carregarCockpit();
+        } else {
+          await trocarProjetoRapidoMaster(data.project_slug);
+        }
       } catch (e) {
         _mostrarErroWizard(e.message || 'Erro ao gerar projeto sandbox.');
       } finally {
@@ -3596,15 +3654,14 @@
     }
 
     async function removerProjetoAtivoMaster() {
-      const raw = sessionStorage.getItem('preditivo_projeto_ativo');
-      if (!raw) return;
-      const proj = JSON.parse(raw);
+      const proj = getProjetoAtivoStorage();
+      if (!proj) return;
       const slug = proj.project_slug || proj.sub;
       if (!slug || slug === 'gna-lt-500kv' || proj.is_demo) return;
       const ok = window.confirm(`CONFIRMAÇÃO MASTER:\n\nDeseja excluir permanentemente o projeto "${proj.nome_exibicao}" (${slug}) e executar DROP SCHEMA CASCADE?\n\nA Base Demo GNA (public) não será afetada.`);
       if (!ok) return;
       try {
-        const res = await fetch(`/api/admin/projetos/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+        const res = await authFetch(`/api/admin/projetos/${encodeURIComponent(slug)}`, { method: 'DELETE' });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Falha ao excluir projeto.');
         await trocarProjetoRapidoMaster('gna-lt-500kv');
@@ -3661,8 +3718,7 @@
         if (!res.ok) {
           throw new Error(data.detail || 'Falha na autenticação.');
         }
-        sessionStorage.setItem('preditivo_jwt_token', data.access_token);
-        sessionStorage.setItem('preditivo_projeto_ativo', JSON.stringify(data.projeto));
+        salvarSessaoAuth(data.access_token, data.projeto);
         atualizarCrachaECarimbosProjeto(data.projeto);
         document.getElementById('modal-login-projeto').classList.add('hidden');
         await carregarCockpit();
@@ -3676,9 +3732,8 @@
       }
     }
 
-    function sairOuTrocarProjeto(avisoOpcional) {
-      sessionStorage.removeItem('preditivo_jwt_token');
-      sessionStorage.removeItem('preditivo_projeto_ativo');
+    async function sairOuTrocarProjeto(avisoOpcional, slugPreSelecionado) {
+      limparSessaoAuth();
       if (window.whatIfState) {
         window.whatIfState.bloqueios = [];
         window.whatIfState.ultimoResultado = null;
@@ -3695,23 +3750,26 @@
           errEl.classList.add('hidden');
         }
       }
-      carregarProjetosPublicosLogin();
+      await carregarProjetosPublicosLogin();
+      if (slugPreSelecionado) {
+        const sel = document.getElementById('login-select-projeto');
+        if (sel) sel.value = slugPreSelecionado;
+      }
       document.getElementById('modal-login-projeto').classList.remove('hidden');
     }
 
     async function inicializarPortalAuth() {
       await carregarProjetosPublicosLogin();
-      const tok = sessionStorage.getItem('preditivo_jwt_token');
-      const projRaw = sessionStorage.getItem('preditivo_projeto_ativo');
-      if (tok && projRaw) {
+      const tok = getAuthToken();
+      const proj = getProjetoAtivoStorage();
+      if (tok && proj) {
         try {
-          const proj = JSON.parse(projRaw);
           atualizarCrachaECarimbosProjeto(proj);
           document.getElementById('modal-login-projeto').classList.add('hidden');
           await carregarCockpit();
           return;
         } catch (e) {
-          sairOuTrocarProjeto();
+          await sairOuTrocarProjeto();
           return;
         }
       }
