@@ -72,119 +72,192 @@ def _parse_iso_duration_days(dur_str: str) -> int:
     return max(1, int(m2.group(1))) if m2 else 15
 
 
-def _extrair_cronograma_xml(raw_bytes: bytes) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
-    """Extrai tarefas, datas BL, folga CPM e marcos de um XML nativo do MS Project."""
+_TERMOS_GATE_EXTERNO_EPC = (
+    "engenharia", "projeto executivo", "projeto basico", "projeto básico", "aprovacao", "aprovação",
+    "suprimento", "suprimentos", "fabrica", "fábrica", "fabricacao", "fabricação", "fornecimento",
+    "compra", "aquisicao", "aquisição", "importacao", "importação", "entrega de material",
+    "ambiental", "ibama", "licenca", "licença", "asv", "li ", "lo ", "lp ", "fauna", "flora",
+    "fundiario", "fundiário", "dup", "desapropriacao", "desapropriação", "servidao", "servidão",
+    "indenizacao", "indenização", "negociacao fundiaria", "negociação fundiária",
+    "travessia", "desligamento", "ons", "aneel", "concessionaria", "concessionária", "dnit", "der"
+)
+
+
+def _classificar_escopo_epc(nome_tarefa: str) -> str:
+    n = f" {(nome_tarefa or '').lower()} "
+    if any(k in n for k in _TERMOS_GATE_EXTERNO_EPC):
+        return "GATE_EXTERNO"
+    return "CONSTRUTIVO"
+
+
+def _extrair_cronograma_xml(raw_bytes: bytes) -> Tuple[List[Dict[str, Any]], Dict[str, Any], List[Dict[str, str]]]:
+    """
+    Extrator Estrito MS Project XML (.xml):
+    Extrai StatusDate, UID, Name, OutlineLevel, Summary, Milestone, Start, Finish,
+    Baseline (Start/Finish), PredecessorLink, PercentComplete, TotalSlack e Escopo EPC
+    (CONSTRUTIVO vs GATE_EXTERNO), além da Auditoria Topológica Objetiva (3 checagens).
+    ZERO fallback falso ou tarefas inventadas.
+    """
     alertas: List[Dict[str, str]] = []
     pacotes: List[Dict[str, Any]] = []
+    auditoria_topo: Dict[str, Any] = {
+        "status_date": None,
+        "tarefas_sem_baseline_qtd": 0,
+        "tarefas_sem_baseline_exemplos": [],
+        "datas_invertidas_qtd": 0,
+        "datas_invertidas_exemplos": [],
+        "total_vinculos_predecessor": 0,
+        "qtd_construtivas": 0,
+        "qtd_gates_externos": 0,
+    }
+
     try:
         root = ET.fromstring(raw_bytes)
-        ns = ""
-        if root.tag.startswith("{"):
-            ns = root.tag.split("}")[0] + "}"
-
-        tasks_node = root.find(f"{ns}Tasks")
-        if tasks_node is None:
-            alertas.append({"severidade": "AVISO", "titulo": "XML sem nó <Tasks>", "detalhe": "Nenhum nó <Tasks> localizado; aplicada estrutura EAP padrão editável."})
-            return [], alertas
-
-        uid_seq = 61
-        for t in tasks_node.findall(f"{ns}Task"):
-            nome = (t.findtext(f"{ns}Name") or "").strip()
-            if not nome:
-                continue
-            uid_raw = int(t.findtext(f"{ns}UID") or uid_seq)
-            id_raw = int(t.findtext(f"{ns}ID") or uid_raw)
-            if id_raw == 0:
-                continue
-            ini = _parse_iso_date(t.findtext(f"{ns}Start"))
-            fim = _parse_iso_date(t.findtext(f"{ns}Finish"))
-            if not ini or not fim:
-                alertas.append({"severidade": "AVISO", "titulo": f"Pacote sem baseline ({nome})", "detalhe": "Data de início/término ausente no XML."})
-                continue
-            dur = _parse_iso_duration_days(t.findtext(f"{ns}Duration") or "")
-            is_summary = (t.findtext(f"{ns}Summary") or "0").strip() == "1"
-            is_critical = (t.findtext(f"{ns}Critical") or "0").strip() == "1"
-            slack_raw = t.findtext(f"{ns}TotalSlack") or "0"
-            slack_dias = 0 if is_critical else max(0, int(round(_parse_float(slack_raw, 0.0) / 4800.0)))
-            pct = _parse_float(t.findtext(f"{ns}PercentComplete") or "0", 0.0)
-
-            n_up = nome.upper()
-            etapa = "FUNDACAO"
-            if any(k in n_up for k in ("MONTAG", "ESTRUT", "ESTAIAD", "AUTOPORT")):
-                etapa = "MONTAGEM"
-            elif any(k in n_up for k in ("LANC", "LANÇ", "CABO", "JUMPER", "TRAVESS", "COMISSION", "ENERGIZ", "ENTREGA")):
-                etapa = "LANCAMENTO"
-
-            pacotes.append({
-                "uid_ms_project": uid_raw,
-                "id_tarefa": id_raw,
-                "nome_pacote": nome,
-                "etapa_macro": etapa,
-                "eh_resumo_eap": is_summary,
-                "data_inicio_planejada": ini,
-                "data_fim_planejada": fim,
-                "duracao_dias": dur,
-                "folga_total_dias": slack_dias,
-                "eh_critico_cpm": bool(is_critical or slack_dias == 0),
-                "avanco_inicial_pct": pct,
-            })
-            uid_seq += 1
     except Exception as e:
-        alertas.append({"severidade": "AVISO", "titulo": "Erro parcial no parser XML", "detalhe": f"{e}. Aplicado template EAP editável para conferência no Pré-Voo."})
-
-    return pacotes, alertas
-
-
-def _extrair_cronograma_mpp_binario(raw_bytes: bytes, filename: str) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
-    """
-    Inspeciona arquivo .mpp binário (OLE2/MS Project) buscando datas e marcos legíveis;
-    retorna template EAP linear estruturado e editável no Pré-Voo com alerta de auditoria.
-    """
-    alertas = [{
-        "severidade": "INFO",
-        "titulo": f"Arquivo binário .mpp detectado ({filename})",
-        "detalhe": "Extraídos metadados do cabeçalho binário e gerada EAP linear estruturada para conferência no Pré-Voo. Para extração 100% nativa de todas as linhas, você também pode exportar em MS Project XML (.xml)."
-    }]
-    # Tenta detectar anos/datas no stream UTF-16LE ou ASCII
-    texto_ascii = raw_bytes.decode("latin-1", errors="ignore")
-    anos = sorted({int(m) for m in re.findall(r"\b(202[2-9]|203[0-5])\b", texto_ascii)})
-    ano_ini = anos[0] if anos else datetime.date.today().year
-    dt_ini = datetime.date(ano_ini, 2, 1)
-
-    template = [
-        (61, 1, "CONSTRUÇÃO DA LINHA DE TRANSMISSÃO", "GLOBAL", True, 0, 290, 0),
-        (62, 2, "CIVIL (Fundações, Faixa e Acessos)", "FUNDACAO", True, 0, 165, 10),
-        (63, 3, "Mobilização e Canteiro", "FUNDACAO", False, 0, 30, 0),
-        (64, 4, "Abertura de Faixa e Acessos", "FUNDACAO", False, 15, 75, 0),
-        (65, 5, "Escavação / Cravação de Fundações", "FUNDACAO", False, 35, 145, 0),
-        (66, 6, "Concretagem / Reaterro / Aterramento", "FUNDACAO", False, 50, 165, 0),
-        (75, 7, "MONTAGEM ELETROMECÂNICA", "MONTAGEM", True, 90, 225, 5),
-        (76, 8, "Pré-montagem e Montagem Autoportantes", "MONTAGEM", False, 90, 215, 0),
-        (77, 9, "Montagem e Prumo Estaiadas", "MONTAGEM", False, 105, 225, 8),
-        (82, 10, "LANÇAMENTO DE CABOS & TRAVESSIAS", "LANCAMENTO", True, 160, 285, 0),
-        (83, 11, "Lançamento de Cabos Para-Raios e Condutores", "LANCAMENTO", False, 160, 265, 0),
-        (84, 12, "Nivelamento, Grampeamento e Jumpers", "LANCAMENTO", False, 195, 285, 0),
-        (90, 13, "COMISSIONAMENTO", "LANCAMENTO", True, 275, 295, 0),
-        (92, 14, "Comissionamento e Entrega Energizada (100%)", "LANCAMENTO", False, 275, 295, 0),
-    ]
-    pacotes = []
-    for uid, tid, nome, etapa, is_res, off_ini, off_fim, folga in template:
-        d1 = (dt_ini + datetime.timedelta(days=off_ini)).isoformat()
-        d2 = (dt_ini + datetime.timedelta(days=off_fim)).isoformat()
-        pacotes.append({
-            "uid_ms_project": uid,
-            "id_tarefa": tid,
-            "nome_pacote": nome,
-            "etapa_macro": etapa,
-            "eh_resumo_eap": is_res,
-            "data_inicio_planejada": d1,
-            "data_fim_planejada": d2,
-            "duracao_dias": max(1, off_fim - off_ini),
-            "folga_total_dias": folga,
-            "eh_critico_cpm": folga == 0,
-            "avanco_inicial_pct": 0.0,
+        alertas.append({
+            "severidade": "BLOQUEIO",
+            "titulo": "XML inválido ou corrompido",
+            "detalhe": f"Não foi possível interpretar o arquivo XML ({e}). Exporte novamente no MS Project via Arquivo > Salvar Como > Formato XML (*.xml)."
         })
-    return pacotes, alertas
+        return [], auditoria_topo, alertas
+
+    ns = ""
+    if root.tag.startswith("{"):
+        ns = root.tag.split("}")[0] + "}"
+
+    status_date = _parse_iso_date(root.findtext(f"{ns}StatusDate") or root.findtext(f"{ns}CurrentDate"))
+    auditoria_topo["status_date"] = status_date
+
+    tasks_node = root.find(f"{ns}Tasks")
+    if tasks_node is None:
+        alertas.append({
+            "severidade": "BLOQUEIO",
+            "titulo": "XML sem estrutura <Tasks> do MS Project",
+            "detalhe": "Cronograma exige exportação nativa do MS Project em Formato XML (*.xml) (Arquivo > Salvar Como > XML)."
+        })
+        return [], auditoria_topo, alertas
+
+    sem_bl_ex: List[str] = []
+    inv_ex: List[str] = []
+    total_links = 0
+
+    for t in tasks_node.findall(f"{ns}Task"):
+        nome = (t.findtext(f"{ns}Name") or "").strip()
+        if not nome:
+            continue
+        id_raw = int(t.findtext(f"{ns}ID") or 0)
+        if id_raw == 0:
+            continue
+        uid_raw = int(t.findtext(f"{ns}UID") or id_raw)
+        outline_lvl = int(t.findtext(f"{ns}OutlineLevel") or 1)
+        is_summary = (t.findtext(f"{ns}Summary") or "0").strip() == "1"
+        is_milestone = (t.findtext(f"{ns}Milestone") or "0").strip() == "1"
+
+        start_dt = _parse_iso_date(t.findtext(f"{ns}Start"))
+        finish_dt = _parse_iso_date(t.findtext(f"{ns}Finish"))
+
+        # Baseline oficial do MS Project (<Baseline><Start>/<Finish> ou BaselineStart/BaselineFinish)
+        bl_start = None
+        bl_finish = None
+        bl_node = t.find(f"{ns}Baseline")
+        if bl_node is not None:
+            bl_start = _parse_iso_date(bl_node.findtext(f"{ns}Start"))
+            bl_finish = _parse_iso_date(bl_node.findtext(f"{ns}Finish"))
+        if not bl_start:
+            bl_start = _parse_iso_date(t.findtext(f"{ns}BaselineStart"))
+        if not bl_finish:
+            bl_finish = _parse_iso_date(t.findtext(f"{ns}BaselineFinish"))
+
+        tem_baseline = bool(bl_start and bl_finish)
+        if not tem_baseline and not is_summary:
+            auditoria_topo["tarefas_sem_baseline_qtd"] += 1
+            if len(sem_bl_ex) < 5:
+                sem_bl_ex.append(f"UID {uid_raw} ({nome})")
+
+        ini_ef = bl_start or start_dt
+        fim_ef = bl_finish or finish_dt
+        data_invertida = False
+        if ini_ef and fim_ef and fim_ef < ini_ef:
+            data_invertida = True
+            auditoria_topo["datas_invertidas_qtd"] += 1
+            if len(inv_ex) < 5:
+                inv_ex.append(f"UID {uid_raw} ({nome}: {ini_ef} > {fim_ef})")
+        if not ini_ef or not fim_ef:
+            continue
+
+        # Vínculos PredecessorLink preservados integralmente
+        preds = []
+        for pl in t.findall(f"{ns}PredecessorLink"):
+            p_uid = pl.findtext(f"{ns}PredecessorUID")
+            if p_uid is not None and str(p_uid).strip().isdigit():
+                preds.append({
+                    "predecessor_uid": int(p_uid),
+                    "type": int(pl.findtext(f"{ns}Type") or 1),
+                    "link_lag": int(pl.findtext(f"{ns}LinkLag") or 0),
+                })
+        total_links += len(preds)
+
+        dur = 0 if is_milestone else _parse_iso_duration_days(t.findtext(f"{ns}Duration") or "")
+        is_critical = (t.findtext(f"{ns}Critical") or "0").strip() == "1"
+        slack_raw = t.findtext(f"{ns}TotalSlack") or "0"
+        slack_dias = 0 if is_critical else max(0, int(round(_parse_float(slack_raw, 0.0) / 4800.0)))
+        pct = _parse_float(t.findtext(f"{ns}PercentComplete") or "0", 0.0)
+
+        escopo_epc = _classificar_escopo_epc(nome)
+        if not is_summary:
+            if escopo_epc == "GATE_EXTERNO":
+                auditoria_topo["qtd_gates_externos"] += 1
+            else:
+                auditoria_topo["qtd_construtivas"] += 1
+
+        n_up = nome.upper()
+        etapa = "FUNDACAO"
+        if any(k in n_up for k in ("MONTAG", "ESTRUT", "ESTAIAD", "AUTOPORT")):
+            etapa = "MONTAGEM"
+        elif any(k in n_up for k in ("LANC", "LANÇ", "CABO", "JUMPER", "TRAVESS", "COMISSION", "ENERGIZ", "ENTREGA")):
+            etapa = "LANCAMENTO"
+
+        pacotes.append({
+            "uid_ms_project": uid_raw,
+            "id_tarefa": id_raw,
+            "nome_pacote": nome,
+            "outline_level": outline_lvl,
+            "etapa_macro": etapa,
+            "escopo_epc": escopo_epc,
+            "eh_resumo_eap": is_summary,
+            "eh_marco_milestone": is_milestone,
+            "tem_baseline_xml": tem_baseline,
+            "data_invertida": data_invertida,
+            "data_inicio_planejada": ini_ef,
+            "data_fim_planejada": fim_ef,
+            "data_inicio_atual": start_dt,
+            "data_fim_atual": finish_dt,
+            "duracao_dias": dur,
+            "folga_total_dias": slack_dias,
+            "eh_critico_cpm": bool(is_critical or slack_dias == 0),
+            "avanco_inicial_pct": pct,
+            "predecessoras": preds,
+            "qtd_predecessoras": len(preds),
+        })
+
+    auditoria_topo["tarefas_sem_baseline_exemplos"] = sem_bl_ex
+    auditoria_topo["datas_invertidas_exemplos"] = inv_ex
+    auditoria_topo["total_vinculos_predecessor"] = total_links
+
+    if auditoria_topo["tarefas_sem_baseline_qtd"] > 0:
+        alertas.append({
+            "severidade": "AVISO",
+            "titulo": f"Auditoria Topológica: {auditoria_topo['tarefas_sem_baseline_qtd']} tarefa(s) sem Baseline gravada no XML",
+            "detalhe": "Usando datas Start/Finish atuais como referência para: " + ", ".join(sem_bl_ex)
+        })
+    if auditoria_topo["datas_invertidas_qtd"] > 0:
+        alertas.append({
+            "severidade": "AVISO",
+            "titulo": f"Auditoria Topológica: {auditoria_topo['datas_invertidas_qtd']} tarefa(s) com datas invertidas (Finish < Start)",
+            "detalhe": "Revisar no MS Project: " + ", ".join(inv_ex)
+        })
+
+    return pacotes, auditoria_topo, alertas
 
 
 def _mapear_colunas_lista_bruta(headers: List[str]) -> Dict[str, Optional[int]]:
@@ -318,94 +391,16 @@ def analisar_arquivos_brutos_pre_voo(
     lista_bytes: Optional[bytes] = None,
     lista_filename: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """
-    Etapa 1 (Dry-Run / Pré-Voo): Analisa arquivos brutos (.mpp/.xml + .xlsx/.csv)
-    sem gravar nada no banco e retorna o diagnóstico completo editável.
-    """
-    slug_limpo = _slugify(project_slug or nome_exibicao)
-    schema_name = _schema_from_slug(slug_limpo)
-    alertas: List[Dict[str, str]] = []
-
-    ext_mpp = os.path.splitext(mpp_filename or "")[1].lower()
-    if ext_mpp == ".xml" or mpp_bytes.lstrip().startswith(b"<"):
-        pacotes, al_mpp = _extrair_cronograma_xml(mpp_bytes)
-    else:
-        pacotes, al_mpp = _extrair_cronograma_mpp_binario(mpp_bytes, mpp_filename or "cronograma.mpp")
-    alertas.extend(al_mpp)
-
-    if not pacotes:
-        pacotes, al_fb = _extrair_cronograma_mpp_binario(mpp_bytes, mpp_filename or "cronograma.mpp")
-        alertas.extend(al_fb)
-
-    estruturas: List[Dict[str, Any]] = []
-    meta_lista: Dict[str, Any] = {"colunas_mapeadas": {}, "fundacoes_detectadas": {"Estaca / Sapata Padrão": 24}}
-    if lista_bytes:
-        estruturas, meta_lista, al_lst = _extrair_lista_construcao(lista_bytes, lista_filename or "lista.xlsx")
-        alertas.extend(al_lst)
-
-    if not estruturas:
-        # Gera 24 estruturas padrão se a planilha de lista não foi enviada
-        for i in range(1, 25):
-            estruturas.append({
-                "sequencia": i,
-                "codigo_projeto": f"{i}/1",
-                "modelo_estrutura": "AT-230" if i % 4 else "AE-230",
-                "classificacao_mecanica": "ESTAIADA" if i % 4 == 0 else "AUTOPORTANTE",
-                "arranjo_isolamento": "ANCORAGEM" if (i == 1 or i == 24 or i % 6 == 0) else "SUSPENSAO",
-                "peso_aco_ton": 14.5 if i % 4 else 11.2,
-                "vao_vante_m": 440.0,
-                "tipo_fundacao": "Estaca Escavada / Sapata",
-                "frente_obra": "Frente 01" if i <= 12 else "Frente 02",
-                "latitude": round(-21.72 - i * 0.0035, 6),
-                "longitude": round(-41.08 - i * 0.0042, 6),
-            })
-        if not lista_bytes:
-            alertas.append({
-                "severidade": "INFO",
-                "titulo": "Planilha de Lista de Construção não enviada (opcional)",
-                "detalhe": "Gerado esqueleto inicial de 24 torres (10,56 km) ajustável no Pré-Voo."
-            })
-
-    datas_ini = [p["data_inicio_planejada"] for p in pacotes if p.get("data_inicio_planejada")]
-    datas_fim = [p["data_fim_planejada"] for p in pacotes if p.get("data_fim_planejada")]
-    dt_ini_bl = min(datas_ini) if datas_ini else datetime.date.today().isoformat()
-    dt_fim_bl = max(datas_fim) if datas_fim else (datetime.date.today() + datetime.timedelta(days=300)).isoformat()
-
-    # Identifica marco 100% (Comissionamento / Entrega)
-    marco_100 = next(
-        (p for p in reversed(pacotes) if any(k in p["nome_pacote"].upper() for k in ("ENTREGA", "COMISSION", "ENERGIZ"))),
-        pacotes[-1]
+    """Wrapper retrocompatível que delega integralmente ao motor multi-fonte estrito (zero fallback falso)."""
+    pacote = [(mpp_filename or "cronograma.xml", mpp_bytes)]
+    if lista_bytes and lista_filename:
+        pacote.append((lista_filename, lista_bytes))
+    return analisar_pacote_multi_fonte_pre_voo(
+        nome_exibicao=nome_exibicao,
+        codigo_contrato=codigo_contrato,
+        project_slug=project_slug,
+        arquivos=pacote,
     )
-    peso_total = round(sum(e["peso_aco_ton"] for e in estruturas), 2)
-    ext_km = round(sum(e["vao_vante_m"] for e in estruturas) / 1000.0, 3)
-    capex_est = round(max(18_000_000.0, ext_km * 4_250_000.0), 2)
-
-    return {
-        "dry_run": True,
-        "projeto_meta": {
-            "nome_exibicao": nome_exibicao.strip(),
-            "codigo_contrato": (codigo_contrato or f"CTR-{slug_limpo.upper()[:10]}").strip(),
-            "project_slug": slug_limpo,
-            "schema_name": schema_name,
-        },
-        "resumo_extraido": {
-            "qtd_pacotes_eap": len(pacotes),
-            "data_inicio_bl": dt_ini_bl,
-            "data_fim_bl": dt_fim_bl,
-            "data_corte": dt_ini_bl,
-            "marco_100pct_nome": marco_100["nome_pacote"],
-            "marco_100pct_data": marco_100["data_fim_planejada"],
-            "qtd_torres": len(estruturas),
-            "peso_total_ton": peso_total,
-            "extensao_total_km": ext_km,
-            "capex_estimado_brl": capex_est,
-            "fundacoes_detectadas": meta_lista.get("fundacoes_detectadas", {}),
-            "colunas_mapeadas": meta_lista.get("colunas_mapeadas", {}),
-        },
-        "alertas_auditoria": alertas,
-        "pacotes_eap": pacotes,
-        "estruturas": estruturas,
-    }
 
 
 def construir_baseline_completa_projeto(
@@ -440,7 +435,11 @@ def construir_baseline_completa_projeto(
             "id_tarefa": int(p.get("id_tarefa", p["uid_ms_project"])),
             "nome_pacote": p["nome_pacote"],
             "etapa_macro": p.get("etapa_macro", "FUNDACAO"),
+            "escopo_epc": p.get("escopo_epc", _classificar_escopo_epc(p.get("nome_pacote", ""))),
+            "outline_level": int(p.get("outline_level", 1)),
             "eh_resumo_eap": is_res,
+            "eh_marco_milestone": bool(p.get("eh_marco_milestone", False)),
+            "predecessoras": p.get("predecessoras", []),
             "regra_vinculo_torres": "TODAS_AS_TORRES" if not is_res else "RESUMO_EAP",
             "data_inicio_planejada": p["data_inicio_planejada"],
             "data_fim_planejada": p["data_fim_planejada"],
@@ -967,6 +966,119 @@ def extrair_dados_pdf(file_bytes: bytes, filename: str) -> Dict[str, Any]:
     }
 
 
+def calcular_indice_maturidade_base(
+    tem_xml_valido: bool,
+    pacotes: List[Dict[str, Any]],
+    auditoria_topo: Dict[str, Any],
+    estruturas_xlsx: List[Dict[str, Any]],
+    kmz_res: Optional[Dict[str, Any]],
+    pdf_params: Dict[str, Any],
+    pdf_quants: Dict[str, Any],
+    marco_100_data: Optional[str],
+) -> Dict[str, Any]:
+    """
+    Índice Determinístico de Maturidade / Confiabilidade da Base (0% a 100%):
+      - 40% Cronograma (.xml): XML nativo (20%) + Baseline válido sem datas invertidas (10%) + PredecessorLink (10%)
+      - 30% Físico/Geoespacial (.kmz/.xlsx): Torres/Fundações extraídas (15%) + Georreferenciamento/extensão KMZ (15%)
+      - 20% Contratual/Financeiro (.pdf/.xml): Tensão kV (6%) + CAPEX (7%) + Marco de Energização (7%)
+      - 10% Consistência Multi-Fonte: Convergência de torres/extensão entre fontes (10%)
+    """
+    itens_faltantes: List[str] = []
+
+    # 1. Cronograma (40%)
+    p_xml = 20.0 if tem_xml_valido else 0.0
+    if not tem_xml_valido:
+        itens_faltantes.append("Exportar cronograma nativo do MS Project em Formato XML (*.xml) (+20%)")
+
+    folhas = [p for p in pacotes if not p.get("eh_resumo_eap")]
+    if tem_xml_valido and folhas:
+        validas = sum(1 for p in folhas if p.get("tem_baseline_xml") and not p.get("data_invertida"))
+        p_bl = round(10.0 * (validas / len(folhas)), 1)
+        if p_bl < 10.0:
+            itens_faltantes.append(f"Gravar Baseline oficial e corrigir datas invertidas em todas as tarefas do XML (+{round(10.0 - p_bl, 1)}%)")
+    else:
+        p_bl = 0.0
+        if tem_xml_valido:
+            itens_faltantes.append("Incluir tarefas operacionais com Baseline no XML (+10%)")
+
+    total_links = int(auditoria_topo.get("total_vinculos_predecessor", 0))
+    p_links = 10.0 if (tem_xml_valido and total_links > 0) else 0.0
+    if tem_xml_valido and total_links == 0:
+        itens_faltantes.append("Vincular predecessoras (PredecessorLink) no cronograma MS Project (+10%)")
+    score_crono = round(p_xml + p_bl + p_links, 1)
+
+    # 2. Físico/Geoespacial (30%)
+    tem_torres_fis = bool(estruturas_xlsx) or bool(kmz_res and kmz_res.get("qtd_torres", 0) > 0)
+    p_torres = 15.0 if tem_torres_fis else 0.0
+    if not tem_torres_fis:
+        itens_faltantes.append("Anexar Lista de Construção (.xlsx/.csv) ou traçado (.kmz/.kml) com torres e fundações (+15%)")
+
+    tem_geo_kmz = bool(kmz_res and kmz_res.get("qtd_torres", 0) > 0 and kmz_res.get("extensao_km", 0) > 0)
+    p_kmz = 15.0 if tem_geo_kmz else 0.0
+    if not tem_geo_kmz:
+        itens_faltantes.append("Anexar arquivo georreferenciado (.kmz/.kml) com coordenadas das torres e extensão (+15%)")
+    score_fisico = round(p_torres + p_kmz, 1)
+
+    # 3. Contratual/Financeiro (20%)
+    p_kv = 6.0 if pdf_params.get("tensao_kv") else 0.0
+    p_capex = 7.0 if pdf_params.get("capex_brl") else 0.0
+    p_marco = 7.0 if (pdf_params.get("data_energizacao_contratual") or (tem_xml_valido and marco_100_data)) else 0.0
+    if not p_kv:
+        itens_faltantes.append("Anexar PDF contratual/memorial com tensão nominal (kV) (+6%)")
+    if not p_capex:
+        itens_faltantes.append("Anexar PDF contratual com CAPEX / valor global EPC (+7%)")
+    if not p_marco:
+        itens_faltantes.append("Identificar marco de energização contratual no PDF ou XML (+7%)")
+    score_contratual = round(p_kv + p_capex + p_marco, 1)
+
+    # 4. Consistência Multi-Fonte (10%)
+    contagens_torres = []
+    if estruturas_xlsx:
+        contagens_torres.append(len(estruturas_xlsx))
+    if kmz_res and kmz_res.get("qtd_torres", 0) > 0:
+        contagens_torres.append(int(kmz_res["qtd_torres"]))
+    if pdf_quants.get("qtd_torres"):
+        contagens_torres.append(int(pdf_quants["qtd_torres"]))
+
+    if len(contagens_torres) >= 2:
+        mn, mx = min(contagens_torres), max(contagens_torres)
+        divergencia = (mx - mn) / max(1.0, mx)
+        if divergencia <= 0.15:
+            score_consistencia = 10.0
+        elif divergencia <= 0.35:
+            score_consistencia = 6.0
+            itens_faltantes.append(f"Conciliar pequena divergência na contagem de torres entre fontes ({contagens_torres}) (+4%)")
+        else:
+            score_consistencia = 3.0
+            itens_faltantes.append(f"Reconciliar divergência relevante de torres entre fontes ({contagens_torres}) (+7%)")
+    elif len(contagens_torres) == 1 and tem_xml_valido:
+        score_consistencia = 5.0
+        itens_faltantes.append("Anexar segunda fonte física/contratual para validação cruzada de consistência (+5%)")
+    else:
+        score_consistencia = 0.0
+        itens_faltantes.append("Anexar fontes complementares (XML + KMZ/XLSX + PDF) para validação cruzada (+10%)")
+
+    indice_total = round(min(100.0, score_crono + score_fisico + score_contratual + score_consistencia), 1)
+    if indice_total >= 85.0:
+        semaforo = "ALTA"
+    elif indice_total >= 60.0:
+        semaforo = "MODERADA"
+    else:
+        semaforo = "CRITICA"
+
+    return {
+        "indice_maturidade_base": indice_total,
+        "semaforo": semaforo,
+        "pilares": {
+            "cronograma_xml_40": score_crono,
+            "fisico_geoespacial_30": score_fisico,
+            "contratual_financeiro_20": score_contratual,
+            "consistencia_multifonte_10": score_consistencia,
+        },
+        "itens_faltantes": itens_faltantes,
+    }
+
+
 def analisar_pacote_multi_fonte_pre_voo(
     nome_exibicao: str,
     codigo_contrato: str,
@@ -974,8 +1086,12 @@ def analisar_pacote_multi_fonte_pre_voo(
     arquivos: List[Tuple[str, bytes]],
 ) -> Dict[str, Any]:
     """
-    Consolidação Multi-Fonte (.mpp/.xml + .xlsx/.csv + .kmz/.kml + .pdf) para o Pré-Voo (Dry-Run).
-    Cruza os parâmetros de todas as fontes anexadas mantendo etiqueta de rastreabilidade por campo.
+    Consolidação Multi-Fonte ESTRITA (Zero Alucinação / Zero Fallback Falso):
+    - Cronograma exige MS Project XML (.xml). Arquivos .mpp binários ou pacotes sem .xml
+      são bloqueados explicitamente sem inventar tarefas.
+    - .kmz/.kml, .xlsx/.csv e .pdf fornecem exclusivamente dados físicos e contratuais.
+    - Retorna Auditoria Topológica (3 checagens), Classificação EPC (CONSTRUTIVO vs GATE_EXTERNO)
+      e Índice Determinístico de Maturidade da Base (0-100%).
     """
     slug_limpo = _slugify(project_slug or nome_exibicao)
     schema_name = _schema_from_slug(slug_limpo)
@@ -984,6 +1100,19 @@ def analisar_pacote_multi_fonte_pre_voo(
     rastreabilidade: Dict[str, str] = {}
 
     pacotes: List[Dict[str, Any]] = []
+    auditoria_topo: Dict[str, Any] = {
+        "status_date": None,
+        "tarefas_sem_baseline_qtd": 0,
+        "tarefas_sem_baseline_exemplos": [],
+        "datas_invertidas_qtd": 0,
+        "datas_invertidas_exemplos": [],
+        "total_vinculos_predecessor": 0,
+        "qtd_construtivas": 0,
+        "qtd_gates_externos": 0,
+    }
+    tem_xml_valido = False
+    recebeu_mpp_binario = False
+
     estruturas_xlsx: List[Dict[str, Any]] = []
     meta_xlsx: Dict[str, Any] = {}
     kmz_res: Optional[Dict[str, Any]] = None
@@ -991,17 +1120,23 @@ def analisar_pacote_multi_fonte_pre_voo(
 
     for fname, fbytes in arquivos:
         ext = os.path.splitext(fname or "")[1].lower()
-        if ext in (".mpp", ".xml"):
-            if ext == ".xml" or fbytes.lstrip().startswith(b"<"):
-                pks, als = _extrair_cronograma_xml(fbytes)
-            else:
-                pks, als = _extrair_cronograma_mpp_binario(fbytes, fname)
+        if ext == ".mpp":
+            recebeu_mpp_binario = True
+            alertas.append({
+                "severidade": "BLOQUEIO",
+                "titulo": f"Arquivo binário .mpp não suportado diretamente ({fname})",
+                "detalhe": "Cronograma exige exportação nativa do MS Project em Formato XML (*.xml) (Arquivo > Salvar Como > XML)."
+            })
+        elif ext == ".xml":
+            pks, topo, als = _extrair_cronograma_xml(fbytes)
+            auditoria_topo = topo
+            alertas.extend(als)
             if pks:
                 pacotes = pks
-                if "MPP/XML" not in fontes_lidas:
-                    fontes_lidas.append("MPP/XML")
-            alertas.extend(als)
-        elif ext in (".xlsx", ".xlsm", ".xls", ".csv"):
+                tem_xml_valido = True
+                if "XML" not in fontes_lidas:
+                    fontes_lidas.append("XML")
+        elif ext in (".xlsx", ".xls", ".csv"):
             ests, meta, als = _extrair_lista_construcao(fbytes, fname)
             if ests:
                 estruturas_xlsx = ests
@@ -1023,12 +1158,16 @@ def analisar_pacote_multi_fonte_pre_voo(
                 fontes_lidas.append("PDF")
             alertas.extend(pr.get("alertas", []))
 
-    # Se não houve .mpp/.xml no pacote, gera EAP base editável
-    if not pacotes:
-        pacotes, al_fb = _extrair_cronograma_mpp_binario(b"", "eap_padrao.mpp")
-        alertas.append({"severidade": "INFO", "titulo": "Cronograma .mpp/.xml não anexado", "detalhe": "Gerada EAP linear padrão editável no Pré-Voo."})
+    # REGRA DE OURO: Zero tarefas inventadas se não houver MS Project .xml válido
+    cronograma_bloqueado = not tem_xml_valido
+    if cronograma_bloqueado and not recebeu_mpp_binario:
+        alertas.insert(0, {
+            "severidade": "BLOQUEIO",
+            "titulo": "Cronograma MS Project (.xml) obrigatório ausente",
+            "detalhe": "Cronograma exige exportação nativa do MS Project em Formato XML (*.xml) (Arquivo > Salvar Como > XML)."
+        })
 
-    # Consolidação de Estruturas: XLSX + coordenadas do KMZ, ou KMZ direto, ou PDF/default
+    # Consolidação de Estruturas Físicas (sem inventar 24 torres falsas)
     estruturas: List[Dict[str, Any]] = []
     torres_georref_qtd = 0
     extensao_kmz = 0.0
@@ -1059,7 +1198,7 @@ def analisar_pacote_multi_fonte_pre_voo(
         rastreabilidade["qtd_torres"] = "XLSX/CSV"
         rastreabilidade["extensao_total_km"] = "XLSX/CSV"
 
-    # Consolidar PDFs (tensão, extensão, CAPEX, energização, fundações, avanços)
+    # Consolidar PDFs (apenas parâmetros contratuais e quantitativos — nunca Caminho Crítico)
     pdf_params: Dict[str, Any] = {}
     pdf_quants: Dict[str, Any] = {}
     pdf_fundacoes: Dict[str, int] = {}
@@ -1071,52 +1210,40 @@ def analisar_pacote_multi_fonte_pre_voo(
             pdf_fundacoes[fk] = pdf_fundacoes.get(fk, 0) + fv
         pdf_avancos.update(pr.get("avancos_disciplina_pct", {}))
 
-    if not estruturas:
-        n_def = int(pdf_quants.get("qtd_torres") or 24)
-        n_def = max(4, min(300, n_def))
-        for i in range(1, n_def + 1):
-            estruturas.append({
-                "sequencia": i,
-                "codigo_projeto": f"{i}/1",
-                "modelo_estrutura": f"AT-{pdf_params.get('tensao_kv', 230)}",
-                "classificacao_mecanica": "ESTAIADA" if i % 4 == 0 else "AUTOPORTANTE",
-                "arranjo_isolamento": "ANCORAGEM" if (i == 1 or i == n_def or i % 6 == 0) else "SUSPENSAO",
-                "peso_aco_ton": 14.5,
-                "vao_vante_m": 440.0,
-                "tipo_fundacao": next(iter(pdf_fundacoes.keys()), "Estaca / Sapata Padrão"),
-                "frente_obra": "Frente 01" if i <= n_def // 2 else "Frente 02",
-                "latitude": round(-21.72 - i * 0.0035, 6),
-                "longitude": round(-41.08 - i * 0.0042, 6),
-            })
-        rastreabilidade["qtd_torres"] = "PDF" if pdf_quants.get("qtd_torres") else "PADRÃO"
-
     datas_ini = [p["data_inicio_planejada"] for p in pacotes if p.get("data_inicio_planejada")]
     datas_fim = [p["data_fim_planejada"] for p in pacotes if p.get("data_fim_planejada")]
-    dt_ini_bl = min(datas_ini) if datas_ini else datetime.date.today().isoformat()
-    dt_fim_bl = max(datas_fim) if datas_fim else (datetime.date.today() + datetime.timedelta(days=300)).isoformat()
-    rastreabilidade["data_fim_bl"] = "MPP/XML" if "MPP/XML" in fontes_lidas else "PADRÃO"
+    dt_ini_bl = min(datas_ini) if datas_ini else None
+    dt_fim_bl = max(datas_fim) if datas_fim else None
+    if tem_xml_valido:
+        rastreabilidade["data_fim_bl"] = "XML"
 
-    if pdf_params.get("data_energizacao_contratual") and "MPP/XML" not in fontes_lidas:
-        dt_fim_bl = pdf_params["data_energizacao_contratual"]
-        rastreabilidade["data_fim_bl"] = "PDF"
-
-    marco_100 = next(
-        (p for p in reversed(pacotes) if any(k in p["nome_pacote"].upper() for k in ("ENTREGA", "COMISSION", "ENERGIZ"))),
-        pacotes[-1]
-    )
+    marco_100_nome = None
+    marco_100_data = pdf_params.get("data_energizacao_contratual")
+    if pacotes:
+        m_task = next(
+            (p for p in reversed(pacotes) if p.get("eh_marco_milestone") or any(k in p["nome_pacote"].upper() for k in ("ENTREGA", "COMISSION", "ENERGIZ"))),
+            pacotes[-1]
+        )
+        marco_100_nome = m_task["nome_pacote"]
+        marco_100_data = m_task["data_fim_planejada"]
 
     ext_km = extensao_kmz if extensao_kmz > 0 else (
-        float(pdf_params["extensao_km"]) if pdf_params.get("extensao_km") else round(sum(e["vao_vante_m"] for e in estruturas) / 1000.0, 3)
+        float(pdf_params["extensao_km"]) if pdf_params.get("extensao_km") else (
+            round(sum(e["vao_vante_m"] for e in estruturas) / 1000.0, 3) if estruturas else 0.0
+        )
     )
     if extensao_kmz <= 0 and pdf_params.get("extensao_km"):
         rastreabilidade["extensao_total_km"] = "PDF"
 
     peso_total = float(pdf_quants["peso_aco_ton"]) if (pdf_quants.get("peso_aco_ton") and not estruturas_xlsx) else round(sum(e["peso_aco_ton"] for e in estruturas), 2)
-    rastreabilidade["peso_total_ton"] = "PDF" if (pdf_quants.get("peso_aco_ton") and not estruturas_xlsx) else ("XLSX/CSV" if estruturas_xlsx else "ESTIMADO")
+    if estruturas_xlsx:
+        rastreabilidade["peso_total_ton"] = "XLSX/CSV"
+    elif pdf_quants.get("peso_aco_ton"):
+        rastreabilidade["peso_total_ton"] = "PDF"
 
-    capex_est = float(pdf_params["capex_brl"]) if pdf_params.get("capex_brl") else round(max(18_000_000.0, ext_km * 4_250_000.0), 2)
-    rastreabilidade["capex_estimado_brl"] = "PDF" if pdf_params.get("capex_brl") else "ESTIMADO"
-
+    capex_est = float(pdf_params["capex_brl"]) if pdf_params.get("capex_brl") else 0.0
+    if pdf_params.get("capex_brl"):
+        rastreabilidade["capex_estimado_brl"] = "PDF"
     if pdf_params.get("tensao_kv"):
         rastreabilidade["tensao_kv"] = "PDF"
 
@@ -1124,10 +1251,25 @@ def analisar_pacote_multi_fonte_pre_voo(
     for fk, fv in pdf_fundacoes.items():
         fundacoes_cons[f"{fk} (PDF)"] = fv
 
+    maturidade = calcular_indice_maturidade_base(
+        tem_xml_valido=tem_xml_valido,
+        pacotes=pacotes,
+        auditoria_topo=auditoria_topo,
+        estruturas_xlsx=estruturas_xlsx,
+        kmz_res=kmz_res,
+        pdf_params=pdf_params,
+        pdf_quants=pdf_quants,
+        marco_100_data=marco_100_data,
+    )
+
     return {
         "dry_run": True,
+        "cronograma_bloqueado": cronograma_bloqueado,
         "fontes_lidas": fontes_lidas,
         "rastreabilidade_campos": rastreabilidade,
+        "auditoria_topologica": auditoria_topo,
+        "maturidade_base": maturidade,
+        "indice_maturidade_base": maturidade["indice_maturidade_base"],
         "projeto_meta": {
             "nome_exibicao": nome_exibicao.strip(),
             "codigo_contrato": (codigo_contrato or f"CTR-{slug_limpo.upper()[:10]}").strip(),
@@ -1138,10 +1280,10 @@ def analisar_pacote_multi_fonte_pre_voo(
             "qtd_pacotes_eap": len(pacotes),
             "data_inicio_bl": dt_ini_bl,
             "data_fim_bl": dt_fim_bl,
-            "data_corte": dt_ini_bl,
-            "marco_100pct_nome": marco_100["nome_pacote"],
-            "marco_100pct_data": pdf_params.get("data_energizacao_contratual") or marco_100["data_fim_planejada"],
-            "qtd_torres": len(estruturas),
+            "data_corte": auditoria_topo.get("status_date") or dt_ini_bl,
+            "marco_100pct_nome": marco_100_nome,
+            "marco_100pct_data": marco_100_data,
+            "qtd_torres": len(estruturas) if estruturas else int(pdf_quants.get("qtd_torres") or 0),
             "torres_georreferenciadas": torres_georref_qtd,
             "extensao_kmz_km": extensao_kmz,
             "vao_medio_kmz_m": vao_medio_kmz,

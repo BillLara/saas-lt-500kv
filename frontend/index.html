@@ -121,13 +121,23 @@
           </div>
 
           <div class="pt-2 border-t border-slate-800 space-y-2.5">
+            <!-- GUIA VISUAL DE 3 PASSOS: EXPORTAÇÃO XML NO MS PROJECT -->
+            <div class="p-3 rounded-xl bg-sky-950/35 border border-sky-500/40 space-y-1.5">
+              <div class="text-[10.5px] font-extrabold text-sky-300 uppercase">📘 Como exportar o cronograma nativo do MS Project (.xml obrigatório — Zero Fallback Falso):</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[10.5px] text-slate-200">
+                <div class="p-2 rounded-lg bg-slate-950/75 border border-slate-800"><b class="text-sky-400">1.</b> Abra o cronograma <code>.mpp</code> no Microsoft Project</div>
+                <div class="p-2 rounded-lg bg-slate-950/75 border border-slate-800"><b class="text-sky-400">2.</b> Clique em <b>Arquivo › Salvar Como</b></div>
+                <div class="p-2 rounded-lg bg-slate-950/75 border border-slate-800"><b class="text-sky-400">3.</b> Escolha <b>Formato XML (*.xml)</b> e anexe abaixo</div>
+              </div>
+            </div>
+
             <div class="p-4 rounded-xl bg-slate-950/85 border border-sky-500/45 space-y-2">
               <label class="block text-sky-300 font-bold uppercase text-[10.5px]">
-                📦 Pacote Misto de Arquivos Brutos do Contrato (.mpp, .xml, .xlsx, .xls, .csv, .kmz, .kml, .pdf) *
+                📦 Pacote Misto de Arquivos Brutos do Contrato (.xml MS Project + .xlsx/.csv + .kmz/.kml + .pdf) *
               </label>
-              <input type="file" id="wiz-files-pacote" multiple accept=".mpp,.xml,.xlsx,.xls,.csv,.kmz,.kml,.pdf" onchange="atualizarListaArquivosWizard()" class="w-full text-slate-300 file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:bg-sky-500/20 file:text-sky-300 file:font-bold cursor-pointer" />
+              <input type="file" id="wiz-files-pacote" multiple accept=".xml,.mpp,.xlsx,.xls,.csv,.kmz,.kml,.pdf" onchange="atualizarListaArquivosWizard()" class="w-full text-slate-300 file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:bg-sky-500/20 file:text-sky-300 file:font-bold cursor-pointer" />
               <p class="text-[10.5px] text-slate-400">
-                Selecione um ou vários arquivos de uma só vez: <b>Cronograma (.mpp/.xml)</b>, <b>Traçado Georreferenciado (.kmz/.kml)</b>, <b>Contrato/Memorial (.pdf)</b> e <b>Lista de Construção/Fundações (.xlsx/.csv)</b>.
+                <b>Cronograma (.xml obrigatório)</b> + complementos físicos/contratuais: <b>Traçado (.kmz/.kml)</b>, <b>Lista de Construção/Fundações (.xlsx/.csv)</b> e <b>Contrato/Memorial (.pdf)</b>.
               </p>
               <div id="wiz-files-preview" class="flex flex-wrap gap-1.5 pt-1"></div>
             </div>
@@ -145,7 +155,10 @@
 
         <!-- PASSO 2: CONFERÊNCIA PRÉ-VOO INTELIGENTE -->
         <div id="wiz-step-2" class="hidden space-y-4">
+          <!-- KPI EM DESTAQUE: ÍNDICE DE MATURIDADE / CONFIABILIDADE DA BASE (0-100%) -->
+          <div id="wiz-prevoo-maturidade" class="p-4 rounded-xl border bg-slate-950/90 space-y-2"></div>
           <div id="wiz-prevoo-fontes" class="flex flex-wrap items-center gap-2"></div>
+          <div id="wiz-prevoo-topologia" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="wiz-prevoo-kpis"></div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
@@ -165,10 +178,10 @@
 
           <div id="wiz-prevoo-alertas" class="space-y-1.5"></div>
 
-          <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3 max-h-48 overflow-y-auto">
-            <div class="font-bold text-sky-300 uppercase text-[10px] mb-2">Prévia dos Pacotes EAP Extraídos</div>
+          <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3 max-h-56 overflow-y-auto">
+            <div class="font-bold text-sky-300 uppercase text-[10px] mb-2">Prévia da EAP Extraída do XML — Classificação de Escopo EPC (Editável por Linha)</div>
             <table class="w-full text-left text-[11px]">
-              <thead><tr class="text-slate-400 border-b border-slate-800"><th class="py-1">UID</th><th class="py-1">Pacote</th><th class="py-1">Início BL</th><th class="py-1">Fim BL</th><th class="py-1">Folga</th></tr></thead>
+              <thead><tr class="text-slate-400 border-b border-slate-800"><th class="py-1">UID</th><th class="py-1">Pacote / Atividade</th><th class="py-1">Início BL</th><th class="py-1">Fim BL</th><th class="py-1">Folga</th><th class="py-1">Escopo EPC</th></tr></thead>
               <tbody id="wiz-prevoo-eap-body" class="divide-y divide-slate-800/60"></tbody>
             </table>
           </div>
@@ -205,6 +218,7 @@
             <span id="badge-projeto-nome">GNA — LT 500 kV (Base Demo &amp; Referência)</span>
           </span>
           <span id="badge-projeto-contrato" class="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-cyan-300 font-mono text-[11px] font-bold">DEMO-GNA-R0D</span>
+          <span id="badge-projeto-maturidade" title="Índice de Maturidade / Confiabilidade da Base (0–100%)" class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-mono text-[10.5px] font-bold">Mat. 96% 🟢</span>
           <span id="badge-projeto-demo" class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/50 font-mono text-[10px] font-extrabold">[BASE DEMO]</span>
           <!-- PAINEL MASTER (EXIBIDO APENAS PARA PERFIL ADMIN / MASTER) -->
           <div id="master-controles-header" class="hidden inline-flex flex-wrap items-center gap-1.5 pl-1 border-l border-slate-700">
@@ -3206,11 +3220,22 @@
       const elNome = document.getElementById('badge-projeto-nome');
       const elCod = document.getElementById('badge-projeto-contrato');
       const elDemo = document.getElementById('badge-projeto-demo');
+      const elMat = document.getElementById('badge-projeto-maturidade');
       if (elNome) elNome.textContent = nome;
       if (elCod) elCod.textContent = cod;
       if (elDemo) {
         if (isDemo) elDemo.classList.remove('hidden');
         else elDemo.classList.add('hidden');
+      }
+      if (elMat) {
+        const mVal = Number(proj.indice_maturidade_base ?? 96.3);
+        const ico = mVal >= 85 ? '🟢' : (mVal >= 60 ? '🟡' : '🔴');
+        elMat.textContent = `Mat. ${mVal.toFixed(0)}% ${ico}`;
+        elMat.className = mVal >= 85
+          ? 'px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-mono text-[10.5px] font-bold'
+          : (mVal >= 60
+            ? 'px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40 font-mono text-[10.5px] font-bold'
+            : 'px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40 font-mono text-[10.5px] font-bold');
       }
 
       const carimboTxt = `${nome} • ${cod}${isDemo ? ' [BASE DEMO]' : ''}`;
@@ -3384,15 +3409,54 @@
       }
     }
 
+    function atualizarEscopoEapWizard(idx, novoEscopo) {
+      if (window.wizardPreVooState && window.wizardPreVooState.pacotes_eap && window.wizardPreVooState.pacotes_eap[idx]) {
+        window.wizardPreVooState.pacotes_eap[idx].escopo_epc = novoEscopo;
+      }
+    }
+
     function renderizarPasso2PreVoo(d) {
       const r = d.resumo_extraido || {};
       const m = d.projeto_meta || {};
       const fontes = d.fontes_lidas || [];
       const rast = d.rastreabilidade_campos || {};
+      const mat = d.maturidade_base || { indice_maturidade_base: 0, semaforo: 'CRITICA', pilares: {}, itens_faltantes: [] };
+      const topo = d.auditoria_topologica || {};
+      const bloqueado = Boolean(d.cronograma_bloqueado);
 
-      // Badges de fontes lidas com sucesso (MPP/XML, KMZ/KML, PDF, XLSX/CSV)
+      // 1. KPI EM DESTAQUE: ÍNDICE DE MATURIDADE / CONFIABILIDADE DA BASE (0-100%)
+      const matBox = document.getElementById('wiz-prevoo-maturidade');
+      if (matBox) {
+        const sem = mat.semaforo || 'CRITICA';
+        const corBorda = sem === 'ALTA' ? 'border-emerald-500/60 bg-emerald-950/25' : (sem === 'MODERADA' ? 'border-amber-500/60 bg-amber-950/25' : 'border-rose-500/70 bg-rose-950/35');
+        const corTxt = sem === 'ALTA' ? 'text-emerald-300' : (sem === 'MODERADA' ? 'text-amber-300' : 'text-rose-300');
+        const ico = sem === 'ALTA' ? '🟢 ALTA' : (sem === 'MODERADA' ? '🟡 MODERADA' : '🔴 CRÍTICA');
+        const pil = mat.pilares || {};
+        const falt = mat.itens_faltantes || [];
+        matBox.className = `p-4 rounded-xl border space-y-2 ${corBorda}`;
+        matBox.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] font-bold uppercase text-slate-300 block">Índice de Maturidade / Confiabilidade da Base (Determinístico)</span>
+              <div class="flex items-center gap-2.5 mt-0.5">
+                <strong class="text-2xl font-black font-mono ${corTxt}">${Number(mat.indice_maturidade_base || 0).toFixed(1)}%</strong>
+                <span class="px-2 py-0.5 rounded-md border text-[10.5px] font-extrabold ${corTxt} border-current">${ico}</span>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono">
+              <div class="px-2 py-1 rounded bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Crono XML</span><b class="text-sky-300">${pil.cronograma_xml_40 ?? 0}/40</b></div>
+              <div class="px-2 py-1 rounded bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Físico/KMZ</span><b class="text-emerald-300">${pil.fisico_geoespacial_30 ?? 0}/30</b></div>
+              <div class="px-2 py-1 rounded bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Contratual</span><b class="text-amber-300">${pil.contratual_financeiro_20 ?? 0}/20</b></div>
+              <div class="px-2 py-1 rounded bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Consistência</span><b class="text-purple-300">${pil.consistencia_multifonte_10 ?? 0}/10</b></div>
+            </div>
+          </div>
+          ${falt.length ? `<div class="pt-1.5 border-t border-slate-800/80 text-[10.5px] text-slate-300"><b class="text-amber-300">Itens faltantes para 100%:</b> ${falt.map(x => `<span class="inline-block mr-2">• ${x}</span>`).join('')}</div>` : `<div class="text-[10.5px] text-emerald-300 font-bold">✅ Base completa e consistente em todas as dimensões (100%).</div>`}
+        `;
+      }
+
+      // 2. Badges de fontes lidas com sucesso (XML, KMZ/KML, PDF, XLSX/CSV)
       const todasFontes = [
-        { key: 'MPP/XML', cor: 'bg-sky-500/20 text-sky-300 border-sky-400/50' },
+        { key: 'XML', cor: 'bg-sky-500/20 text-sky-300 border-sky-400/50' },
         { key: 'KMZ/KML', cor: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50' },
         { key: 'PDF', cor: 'bg-rose-500/20 text-rose-300 border-rose-400/50' },
         { key: 'XLSX/CSV', cor: 'bg-purple-500/20 text-purple-300 border-purple-400/50' }
@@ -3407,33 +3471,78 @@
           (r.tensao_kv ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/50 font-mono text-[10px] font-bold">⚡ ${r.tensao_kv} kV [${rast.tensao_kv || 'PDF'}]</span>` : '');
       }
 
+      // 3. Auditoria Topológica Objetiva (3 Checagens)
+      const topoEl = document.getElementById('wiz-prevoo-topologia');
+      if (topoEl) {
+        topoEl.innerHTML = `
+          <div class="p-2.5 rounded-lg bg-slate-950 border ${topo.tarefas_sem_baseline_qtd > 0 ? 'border-amber-500/50' : 'border-slate-800'} text-[11px]">
+            <span class="text-slate-400 block text-[10px] uppercase">a) Tarefas sem Baseline</span>
+            <strong class="font-mono ${topo.tarefas_sem_baseline_qtd > 0 ? 'text-amber-300' : 'text-emerald-300'}">${topo.tarefas_sem_baseline_qtd ?? 0}</strong>
+          </div>
+          <div class="p-2.5 rounded-lg bg-slate-950 border ${topo.datas_invertidas_qtd > 0 ? 'border-rose-500/50' : 'border-slate-800'} text-[11px]">
+            <span class="text-slate-400 block text-[10px] uppercase">b) Datas Invertidas (Finish &lt; Start)</span>
+            <strong class="font-mono ${topo.datas_invertidas_qtd > 0 ? 'text-rose-300' : 'text-emerald-300'}">${topo.datas_invertidas_qtd ?? 0}</strong>
+          </div>
+          <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px]">
+            <span class="text-slate-400 block text-[10px] uppercase">c) Vínculos PredecessorLink</span>
+            <strong class="font-mono text-sky-300">${topo.total_vinculos_predecessor ?? 0} preservados</strong>
+          </div>
+        `;
+      }
+
       document.getElementById('wiz-prevoo-kpis').innerHTML = `
-        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Schema Isolado</span><strong class="text-emerald-300 font-mono text-xs">${m.schema_name}</strong><span class="text-[9.5px] text-slate-500 block">${r.qtd_pacotes_eap} pacotes EAP</span></div>
-        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Torres &amp; Georref. [${rast.qtd_torres || 'AUTO'}]</span><strong class="text-white font-mono text-xs">${r.qtd_torres} torres (${r.torres_georreferenciadas || 0} GPS)</strong><span class="text-[9.5px] text-slate-400 block">${r.peso_total_ton} ton aço</span></div>
-        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Extensão Traçado [${rast.extensao_total_km || 'AUTO'}]</span><strong class="text-sky-300 font-mono text-xs">${r.extensao_total_km} km</strong><span class="text-[9.5px] text-slate-400 block">${r.vao_medio_kmz_m ? 'Vão médio KMZ: ' + r.vao_medio_kmz_m + ' m' : 'Marco 100%: ' + r.marco_100pct_data}</span></div>
-        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">CAPEX [${rast.capex_estimado_brl || 'EST.'}]</span><strong class="text-amber-300 font-mono text-xs">${formatBRL(r.capex_estimado_brl || 0)}</strong><span class="text-[9.5px] text-slate-400 block">${(r.zonas_restricao_kmz || []).length} zona(s) restr. KMZ</span></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Schema Isolado</span><strong class="text-emerald-300 font-mono text-xs">${m.schema_name}</strong><span class="text-[9.5px] text-slate-500 block">${r.qtd_pacotes_eap} pacotes XML</span></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Torres &amp; Georref. [${rast.qtd_torres || 'AUSENTE'}]</span><strong class="text-white font-mono text-xs">${r.qtd_torres} torres (${r.torres_georreferenciadas || 0} GPS)</strong><span class="text-[9.5px] text-slate-400 block">${r.peso_total_ton} ton aço</span></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Extensão Traçado [${rast.extensao_total_km || 'AUSENTE'}]</span><strong class="text-sky-300 font-mono text-xs">${r.extensao_total_km} km</strong><span class="text-[9.5px] text-slate-400 block">${r.vao_medio_kmz_m ? 'Vão médio KMZ: ' + r.vao_medio_kmz_m + ' m' : 'Marco 100%: ' + (r.marco_100pct_data || '—')}</span></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">CAPEX [${rast.capex_estimado_brl || 'AUSENTE'}]</span><strong class="text-amber-300 font-mono text-xs">${formatBRL(r.capex_estimado_brl || 0)}</strong><span class="text-[9.5px] text-slate-400 block">${(r.zonas_restricao_kmz || []).length} zona(s) restr. KMZ</span></div>
       `;
       document.getElementById('wiz-edit-inicio').value = r.data_inicio_bl || '';
       document.getElementById('wiz-edit-fim').value = r.data_fim_bl || '';
-      document.getElementById('wiz-edit-capex').value = r.capex_estimado_brl || 50000000;
+      document.getElementById('wiz-edit-capex').value = r.capex_estimado_brl || 0;
 
       const alertas = d.alertas_auditoria || [];
-      document.getElementById('wiz-prevoo-alertas').innerHTML = alertas.map(a =>
-        `<div class="p-2.5 rounded-lg bg-amber-950/35 border border-amber-500/40 text-amber-200 text-[11px]"><b>[${a.severidade}] ${a.titulo}:</b> ${a.detalhe}</div>`
-      ).join('');
+      document.getElementById('wiz-prevoo-alertas').innerHTML = alertas.map(a => {
+        const cls = a.severidade === 'BLOQUEIO'
+          ? 'bg-rose-950/60 border-rose-500/70 text-rose-200'
+          : 'bg-amber-950/35 border-amber-500/40 text-amber-200';
+        return `<div class="p-2.5 rounded-lg border text-[11px] ${cls}"><b>[${a.severidade}] ${a.titulo}:</b> ${a.detalhe}</div>`;
+      }).join('');
 
-      document.getElementById('wiz-prevoo-eap-body').innerHTML = (d.pacotes_eap || []).slice(0, 20).map(p =>
-        `<tr><td class="py-1 font-mono text-sky-300">${p.uid_ms_project}</td><td class="py-1 ${p.eh_resumo_eap ? 'font-bold text-amber-200' : 'text-slate-200'}">${p.nome_pacote}</td><td class="py-1 font-mono text-slate-400">${p.data_inicio_planejada}</td><td class="py-1 font-mono text-slate-400">${p.data_fim_planejada}</td><td class="py-1 font-mono">${p.folga_total_dias}d</td></tr>`
-      ).join('');
+      const listaEap = d.pacotes_eap || [];
+      document.getElementById('wiz-prevoo-eap-body').innerHTML = listaEap.length === 0
+        ? `<tr><td colspan="6" class="py-3 text-center text-rose-300 font-bold">⛔ Nenhuma tarefa carregada — anexe o cronograma exportado em Formato XML (*.xml) do MS Project.</td></tr>`
+        : listaEap.slice(0, 40).map((p, idx) => `
+            <tr>
+              <td class="py-1 font-mono text-sky-300">${p.uid_ms_project}</td>
+              <td class="py-1 ${p.eh_resumo_eap ? 'font-bold text-amber-200' : 'text-slate-200'}">${p.nome_pacote}</td>
+              <td class="py-1 font-mono text-slate-400">${p.data_inicio_planejada}</td>
+              <td class="py-1 font-mono text-slate-400">${p.data_fim_planejada}</td>
+              <td class="py-1 font-mono">${p.folga_total_dias}d</td>
+              <td class="py-1">
+                <select onchange="atualizarEscopoEapWizard(${idx}, this.value)" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] font-bold ${p.escopo_epc === 'GATE_EXTERNO' ? 'text-purple-300' : 'text-emerald-300'}">
+                  <option value="CONSTRUTIVO" ${p.escopo_epc === 'CONSTRUTIVO' ? 'selected' : ''}>CONSTRUTIVO</option>
+                  <option value="GATE_EXTERNO" ${p.escopo_epc === 'GATE_EXTERNO' ? 'selected' : ''}>GATE_EXTERNO</option>
+                </select>
+              </td>
+            </tr>`).join('');
+
+      const btnConf = document.getElementById('btn-wiz-confirmar');
+      if (btnConf) {
+        btnConf.disabled = bloqueado;
+        btnConf.className = bloqueado
+          ? 'px-5 py-2.5 rounded-xl bg-slate-800 text-slate-500 border border-slate-700 font-extrabold cursor-not-allowed'
+          : 'px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold shadow-lg transition';
+        btnConf.textContent = bloqueado ? '⛔ Bloqueado: Anexe Cronograma .XML' : '✅ Confirmar e Provisionar Schema Isolado';
+      }
 
       document.getElementById('wiz-step-1').classList.add('hidden');
       document.getElementById('wiz-step-2').classList.remove('hidden');
-      document.getElementById('wiz-titulo-etapa').textContent = 'Passo 2 de 2 — Conferência Pré-Voo Inteligente (Multi-Fonte)';
+      document.getElementById('wiz-titulo-etapa').textContent = 'Passo 2 de 2 — Conferência Pré-Voo, Maturidade & Escopo EPC';
     }
 
     async function confirmarProvisionarNovoProjeto() {
       const st = window.wizardPreVooState;
-      if (!st) return;
+      if (!st || st.cronograma_bloqueado) return;
       const btn = document.getElementById('btn-wiz-confirmar');
       btn.disabled = true; btn.textContent = '⏳ Provisionando Schema Isolado...';
       try {
@@ -3447,7 +3556,8 @@
             senha_projeto: st.senha_projeto,
             data_inicio_bl: document.getElementById('wiz-edit-inicio').value,
             data_fim_bl: document.getElementById('wiz-edit-fim').value,
-            capex_brl: parseFloat(document.getElementById('wiz-edit-capex').value) || 50000000,
+            capex_brl: parseFloat(document.getElementById('wiz-edit-capex').value) || 0,
+            indice_maturidade_base: Number(st.indice_maturidade_base || 0),
             pacotes_eap: st.pacotes_eap,
             estruturas: st.estruturas,
             alertas_auditoria: st.alertas_auditoria

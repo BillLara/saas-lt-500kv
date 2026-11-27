@@ -449,12 +449,14 @@ def init_cloud_db():
             password_hash VARCHAR(255) NOT NULL,
             is_demo BOOLEAN DEFAULT FALSE,
             ativo BOOLEAN DEFAULT TRUE,
+            indice_maturidade_base DOUBLE PRECISION DEFAULT 95.0,
             criado_em TIMESTAMP DEFAULT NOW()
         )
         """)
+        cur.execute("ALTER TABLE public.projetos ADD COLUMN IF NOT EXISTS indice_maturidade_base DOUBLE PRECISION DEFAULT 95.0;")
         cur.execute("""
-        INSERT INTO public.projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo)
-        VALUES (?, ?, ?, ?, ?, TRUE, TRUE)
+        INSERT INTO public.projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base)
+        VALUES (?, ?, ?, ?, ?, TRUE, TRUE, 96.3)
         ON CONFLICT (project_slug) DO NOTHING
         """, (
             "gna-lt-500kv",
@@ -474,12 +476,17 @@ def init_cloud_db():
             password_hash TEXT NOT NULL,
             is_demo INTEGER DEFAULT 0,
             ativo INTEGER DEFAULT 1,
+            indice_maturidade_base REAL DEFAULT 95.0,
             criado_em TEXT DEFAULT CURRENT_TIMESTAMP
         )
         """)
+        try:
+            cur.execute("ALTER TABLE projetos ADD COLUMN indice_maturidade_base REAL DEFAULT 95.0")
+        except Exception:
+            pass
         cur.execute("""
-        INSERT OR IGNORE INTO projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo)
-        VALUES (?, ?, ?, ?, ?, 1, 1)
+        INSERT OR IGNORE INTO projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base)
+        VALUES (?, ?, ?, ?, ?, 1, 1, 96.3)
         """, (
             "gna-lt-500kv",
             "GNA — LT 500 kV (Base Demo & Referência)",
@@ -509,7 +516,7 @@ def listar_projetos_publicos():
     tabela = "public.projetos" if conn._is_pg else "projetos"
     filtro = "ativo = TRUE" if conn._is_pg else "ativo = 1"
     cur.execute(f"""
-        SELECT project_slug, nome_exibicao, codigo_contrato, is_demo
+        SELECT project_slug, nome_exibicao, codigo_contrato, is_demo, COALESCE(indice_maturidade_base, 95.0) AS indice_maturidade_base
         FROM {tabela}
         WHERE {filtro}
         ORDER BY is_demo DESC, id ASC
@@ -520,6 +527,7 @@ def listar_projetos_publicos():
             "nome_exibicao": r["nome_exibicao"],
             "codigo_contrato": r["codigo_contrato"] or "",
             "is_demo": bool(r["is_demo"]),
+            "indice_maturidade_base": round(float(r["indice_maturidade_base"] or 95.0), 1),
         }
         for r in cur.fetchall()
     ]
@@ -540,7 +548,7 @@ def autenticar_projeto(payload: LoginProjetoInput):
     tabela = "public.projetos" if conn._is_pg else "projetos"
     filtro = "ativo = TRUE" if conn._is_pg else "ativo = 1"
     cur.execute(f"""
-        SELECT project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo
+        SELECT project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, COALESCE(indice_maturidade_base, 95.0) AS indice_maturidade_base
         FROM {tabela}
         WHERE project_slug = ? AND {filtro}
     """, (slug,))
@@ -561,12 +569,14 @@ def autenticar_projeto(payload: LoginProjetoInput):
     if not role:
         raise HTTPException(status_code=401, detail="Senha inválida para o projeto selecionado.")
 
+    mat_idx = round(float(proj["indice_maturidade_base"] or 95.0), 1)
     token_claims = {
         "sub": proj["project_slug"],
         "nome_exibicao": proj["nome_exibicao"],
         "codigo_contrato": proj["codigo_contrato"] or "",
         "schema_name": _validate_schema_name(proj["schema_name"]),
         "is_demo": bool(proj["is_demo"]),
+        "indice_maturidade_base": mat_idx,
         "role": role,
     }
     jwt_token = create_jwt_token(token_claims, expires_hours=12)
@@ -580,6 +590,7 @@ def autenticar_projeto(payload: LoginProjetoInput):
             "nome_exibicao": token_claims["nome_exibicao"],
             "codigo_contrato": token_claims["codigo_contrato"],
             "is_demo": token_claims["is_demo"],
+            "indice_maturidade_base": mat_idx,
             "role": token_claims["role"],
         }
     }
@@ -808,6 +819,7 @@ class ConfirmarProjetoInput(BaseModel):
     data_inicio_bl: str
     data_fim_bl: str
     capex_brl: float
+    indice_maturidade_base: float = 0.0
     pacotes_eap: List[Dict[str, Any]]
     estruturas: List[Dict[str, Any]]
     alertas_auditoria: Optional[List[Dict[str, Any]]] = []
@@ -832,17 +844,19 @@ def trocar_projeto_master(payload: TrocarProjetoInput, admin_ctx: Dict[str, Any]
     cur = conn.cursor()
     tabela = "public.projetos" if conn._is_pg else "projetos"
     filtro = "ativo = TRUE" if conn._is_pg else "ativo = 1"
-    cur.execute(f"SELECT project_slug, nome_exibicao, codigo_contrato, schema_name, is_demo FROM {tabela} WHERE project_slug = ? AND {filtro}", (slug,))
+    cur.execute(f"SELECT project_slug, nome_exibicao, codigo_contrato, schema_name, is_demo, COALESCE(indice_maturidade_base, 95.0) AS indice_maturidade_base FROM {tabela} WHERE project_slug = ? AND {filtro}", (slug,))
     proj = cur.fetchone()
     conn.close()
     if not proj:
         raise HTTPException(status_code=404, detail="Projeto não encontrado ou inativo.")
+    mat_idx = round(float(proj["indice_maturidade_base"] or 95.0), 1)
     token_claims = {
         "sub": proj["project_slug"],
         "nome_exibicao": proj["nome_exibicao"],
         "codigo_contrato": proj["codigo_contrato"] or "",
         "schema_name": _validate_schema_name(proj["schema_name"]),
         "is_demo": bool(proj["is_demo"]),
+        "indice_maturidade_base": mat_idx,
         "role": "admin",
     }
     return {
@@ -855,6 +869,7 @@ def trocar_projeto_master(payload: TrocarProjetoInput, admin_ctx: Dict[str, Any]
             "nome_exibicao": token_claims["nome_exibicao"],
             "codigo_contrato": token_claims["codigo_contrato"],
             "is_demo": token_claims["is_demo"],
+            "indice_maturidade_base": mat_idx,
             "role": "admin",
         }
     }
@@ -910,6 +925,11 @@ def confirmar_e_provisionar_projeto(payload: ConfirmarProjetoInput, admin_ctx: D
         raise HTTPException(status_code=400, detail=f"Schema derivado inválido: {schema_name}")
     if len((payload.senha_projeto or "").strip()) < 4:
         raise HTTPException(status_code=400, detail="Informe uma senha de projeto com pelo menos 4 caracteres.")
+    if not payload.pacotes_eap:
+        raise HTTPException(
+            status_code=400,
+            detail="Cronograma exige exportação nativa do MS Project em Formato XML (*.xml) (Arquivo > Salvar Como > XML)."
+        )
 
     bl_data = construir_baseline_completa_projeto(
         nome_exibicao=payload.nome_exibicao,
@@ -931,15 +951,16 @@ def confirmar_e_provisionar_projeto(payload: ConfirmarProjetoInput, admin_ctx: D
         conn_cat.close()
         raise HTTPException(status_code=409, detail=f"Já existe um projeto cadastrado com slug '{slug}' ou schema '{schema_name}'.")
 
+    mat_val = round(max(0.0, min(100.0, float(payload.indice_maturidade_base or 0.0))), 1)
     if conn_cat._is_pg:
         cur_cat.execute(
-            "INSERT INTO public.projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo) VALUES (?, ?, ?, ?, ?, FALSE, TRUE)",
-            (slug, payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), schema_name, hash_password(payload.senha_projeto.strip()))
+            "INSERT INTO public.projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base) VALUES (?, ?, ?, ?, ?, FALSE, TRUE, ?)",
+            (slug, payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), schema_name, hash_password(payload.senha_projeto.strip()), mat_val)
         )
     else:
         cur_cat.execute(
-            "INSERT INTO projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo) VALUES (?, ?, ?, ?, ?, 0, 1)",
-            (slug, payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), schema_name, hash_password(payload.senha_projeto.strip()))
+            "INSERT INTO projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base) VALUES (?, ?, ?, ?, ?, 0, 1, ?)",
+            (slug, payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), schema_name, hash_password(payload.senha_projeto.strip()), mat_val)
         )
     conn_cat.commit()
     conn_cat.close()
@@ -953,6 +974,7 @@ def confirmar_e_provisionar_projeto(payload: ConfirmarProjetoInput, admin_ctx: D
         "schema_name": schema_name,
         "nome_exibicao": payload.nome_exibicao.strip(),
         "codigo_contrato": payload.codigo_contrato.strip(),
+        "indice_maturidade_base": mat_val,
         "provisionamento": prov,
     }
 
