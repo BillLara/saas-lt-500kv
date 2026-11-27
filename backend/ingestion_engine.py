@@ -550,97 +550,274 @@ def extrair_cronograma_xlsx(raw_bytes: bytes, filename: str) -> Tuple[List[Dict[
     return pacotes, auditoria_topo, alertas
 
 
-def _mapear_colunas_lista_bruta(headers: List[str]) -> Dict[str, Optional[int]]:
-    """Mapeamento inteligente por palavras-chave das colunas nativas de engenharia."""
-    norm = [re.sub(r"[^a-z0-9]", "", (h or "").lower()) for h in headers]
+def _utm_para_wgs84(easting: float, northing: float, zone: int = 23, southern: bool = True) -> Tuple[float, float]:
+    """Conversão determinística UTM (WGS84 / SIRGAS 2000) -> (latitude, longitude) em graus decimais."""
+    a = 6378137.0
+    f = 1.0 / 298.257223563
+    e2 = 2.0 * f - f * f
+    e_prime2 = e2 / (1.0 - e2)
+    k0 = 0.9996
 
-    def _find(keys: Tuple[str, ...]) -> Optional[int]:
-        for idx, h in enumerate(norm):
-            if any(k in h for k in keys):
+    x = float(easting) - 500000.0
+    y = float(northing) - (10000000.0 if southern else 0.0)
+
+    M = y / k0
+    mu = M / (a * (1.0 - e2 / 4.0 - 3.0 * (e2 ** 2) / 64.0 - 5.0 * (e2 ** 3) / 256.0))
+
+    e1 = (1.0 - math.sqrt(1.0 - e2)) / (1.0 + math.sqrt(1.0 - e2))
+    j1 = 3.0 * e1 / 2.0 - 27.0 * (e1 ** 3) / 32.0
+    j2 = 21.0 * (e1 ** 2) / 16.0 - 55.0 * (e1 ** 4) / 32.0
+    j3 = 151.0 * (e1 ** 3) / 96.0
+    j4 = 1097.0 * (e1 ** 4) / 512.0
+
+    fp = mu + j1 * math.sin(2.0 * mu) + j2 * math.sin(4.0 * mu) + j3 * math.sin(6.0 * mu) + j4 * math.sin(8.0 * mu)
+
+    sin_fp = math.sin(fp)
+    cos_fp = math.cos(fp)
+    tan_fp = math.tan(fp)
+
+    c1 = e_prime2 * (cos_fp ** 2)
+    t1 = tan_fp ** 2
+    r1 = a * (1.0 - e2) / ((1.0 - e2 * (sin_fp ** 2)) ** 1.5)
+    n1 = a / math.sqrt(1.0 - e2 * (sin_fp ** 2))
+    d = x / (n1 * k0)
+
+    q1 = n1 * tan_fp / r1
+    q2 = (d ** 2) / 2.0
+    q3 = (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * (c1 ** 2) - 9.0 * e_prime2) * (d ** 4) / 24.0
+    q4 = (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * (t1 ** 2) - 3.0 * (c1 ** 2) - 252.0 * e_prime2) * (d ** 6) / 720.0
+    lat = math.degrees(fp - q1 * (q2 - q3 + q4))
+
+    q5 = d
+    q6 = (1.0 + 2.0 * t1 + c1) * (d ** 3) / 6.0
+    q7 = (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * (c1 ** 2) + 8.0 * e_prime2 + 24.0 * (t1 ** 2)) * (d ** 5) / 120.0
+    lon0 = (zone - 1) * 6 - 180 + 3
+    lon = lon0 + math.degrees((q5 - q6 + q7) / max(1e-9, cos_fp))
+    return round(lat, 6), round(lon, 6)
+
+
+def _interpolar_ao_longo_polilinha(coords_latlon: List[Tuple[float, float]], fracao: float) -> Tuple[float, float]:
+    """Interpola (lat, lon) ao longo de uma polilinha ordenada para fracao in [0.0, 1.0]."""
+    if not coords_latlon:
+        return 0.0, 0.0
+    if len(coords_latlon) == 1 or fracao <= 0.0:
+        return round(coords_latlon[0][0], 6), round(coords_latlon[0][1], 6)
+    if fracao >= 1.0:
+        return round(coords_latlon[-1][0], 6), round(coords_latlon[-1][1], 6)
+
+    dists = [0.0]
+    for i in range(1, len(coords_latlon)):
+        seg = _haversine_metros(coords_latlon[i - 1][0], coords_latlon[i - 1][1], coords_latlon[i][0], coords_latlon[i][1])
+        dists.append(dists[-1] + max(0.01, seg))
+    total = dists[-1]
+    alvo = fracao * total
+    for i in range(1, len(dists)):
+        if dists[i] >= alvo:
+            t = (alvo - dists[i - 1]) / max(1e-6, dists[i] - dists[i - 1])
+            lat = coords_latlon[i - 1][0] + t * (coords_latlon[i][0] - coords_latlon[i - 1][0])
+            lon = coords_latlon[i - 1][1] + t * (coords_latlon[i][1] - coords_latlon[i - 1][1])
+            return round(lat, 6), round(lon, 6)
+    return round(coords_latlon[-1][0], 6), round(coords_latlon[-1][1], 6)
+
+
+def _mapear_colunas_lista_bruta(headers: List[str]) -> Dict[str, Optional[int]]:
+    """Mapeamento inteligente por palavras-chave das colunas nativas de engenharia (PT-BR/EN)."""
+    norm = [_norm_header(h) for h in headers]
+    compact = [re.sub(r"[^a-z0-9]", "", n) for n in norm]
+
+    def _find(keys: Tuple[str, ...], exact_only: Tuple[str, ...] = (), exclude: Tuple[str, ...] = ()) -> Optional[int]:
+        for idx, (n, c) in enumerate(zip(norm, compact)):
+            if not c:
+                continue
+            if any(ex in n or ex in c for ex in exclude):
+                continue
+            if exact_only and (n in exact_only or c in exact_only):
+                return idx
+            if any(k in n or k in c for k in keys):
                 return idx
         return None
 
     return {
-        "torre": _find(("torre", "estrutura", "codigo", "vertice", "estaca", "id")),
+        "torre": _find(("torre", "estrutura", "vertice", "codigo", "numero", "num", "tag"), exact_only=("id", "n", "no", "mv", "t"), exclude=("tipo", "fundac", "peso", "data", "rev")),
+        "tipo_torre": _find(("tipo", "serie", "modelo", "arranjo", "funcao", "familia"), exclude=("fundac", "solo", "cabo")),
+        "fundacao": _find(("fundac", "sapata", "tubul", "solo", "spt", "grelha", "estaca"), exclude=("estaca ", "km")),
+        "vao_m": _find(("vao", "extens", "compr", "span"), exclude=("acum", "progress", "total")),
+        "km": _find(("progressiva", "km", "estaca", "dist acum", "acumulad"), exclude=("vao", "fundac")),
         "peso_ton": _find(("peso", "ton", "massa", "aco", "steel")),
-        "vao_m": _find(("vao", "extens", "compr", "dist", "km", "span")),
-        "fundacao": _find(("fundac", "estaca", "solo", "spt", "sapata", "tubul")),
-        "tipo_torre": _find(("tipo", "serie", "modelo", "arranjo", "funcao")),
         "avanco_pct": _find(("avanco", "progres", "exec", "pct", "status")),
+        "lat": _find(("latitude", "lat"), exact_only=("lat",)),
+        "lon": _find(("longitude", "long", "lon"), exact_only=("lon", "lng", "long")),
+        "utm_n": _find(("utm_n", "utmn", "norte", "northing", "coord n", "coord. n", "coordenada n"), exact_only=("n", "y", "coordy")),
+        "utm_e": _find(("utm_e", "utme", "este", "leste", "easting", "coord e", "coord. e", "coordenada e"), exact_only=("e", "x", "coordx")),
     }
 
 
-def _extrair_lista_construcao(raw_bytes: bytes, filename: str) -> Tuple[List[Dict[str, Any]], Dict[str, Any], List[Dict[str, str]]]:
-    """Lê planilha bruta .xlsx ou .csv de Lista de Construção / Torres & Fundações."""
-    alertas: List[Dict[str, str]] = []
-    rows_raw: List[List[Any]] = []
-    ext = os.path.splitext(filename or "")[1].lower()
+def _detectar_zona_utm_texto(rows: List[List[Any]]) -> int:
+    """Detecta zona UTM (ex.: 22S, 23S, 24S, Fuso 22) nas primeiras linhas da planilha; padrão 23."""
+    for r in rows[:30]:
+        txt = " ".join(str(c) for c in r if c is not None)
+        m = re.search(r"(?:zona|fuso|utm)[^0-9]{0,12}\b(1[89]|2[0-5])\s*[sSnN]?\b", txt, re.I)
+        if m:
+            return int(m.group(1))
+    return 23
 
+
+def _extrair_lista_construcao(raw_bytes: bytes, filename: str) -> Tuple[List[Dict[str, Any]], Dict[str, Any], List[Dict[str, str]]]:
+    """
+    Lê planilha bruta .xlsx/.xlsm/.csv de Lista de Construção / Torres & Fundações:
+    - Inspeciona TODAS as abas e as primeiras 30 linhas de cada aba para localizar o cabeçalho real
+      (ignorando abas de Capa/Revisão).
+    - Mapeia identificação da torre, tipologia/série, fundação, vão, progressiva, peso e coordenadas
+      (Lat/Lon WGS84 ou UTM E/N com conversão automática para WGS84).
+    """
+    alertas: List[Dict[str, str]] = []
     try:
-        if ext in (".xlsx", ".xlsm") and HAS_OPENPYXL:
-            wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True, read_only=True)
-            ws = wb.active
-            for r in ws.iter_rows(values_only=True):
-                if any(c is not None and str(c).strip() != "" for c in r):
-                    rows_raw.append(list(r))
-            wb.close()
-        else:
-            txt = raw_bytes.decode("utf-8-sig", errors="replace")
-            delim = ";" if txt.count(";") > txt.count(",") else ","
-            reader = csv.reader(io.StringIO(txt), delimiter=delim)
-            for r in reader:
-                if any(str(c).strip() != "" for c in r):
-                    rows_raw.append(r)
+        abas = _ler_abas_planilha(raw_bytes, filename)
     except Exception as e:
         alertas.append({"severidade": "AVISO", "titulo": f"Falha parcial ao ler {filename}", "detalhe": str(e)})
         return [], {}, alertas
 
-    if len(rows_raw) < 2:
-        alertas.append({"severidade": "AVISO", "titulo": "Planilha sem linhas suficientes", "detalhe": "Nenhuma estrutura encontrada após o cabeçalho."})
+    if not abas:
+        alertas.append({"severidade": "AVISO", "titulo": "Planilha sem dados legíveis", "detalhe": "Nenhuma aba preenchida encontrada."})
         return [], {}, alertas
 
-    # Localiza a linha de cabeçalho real (primeira linha com >= 2 colunas textuais)
-    hdr_idx = 0
-    for i, r in enumerate(rows_raw[:15]):
-        non_empty = [str(c).strip() for c in r if c is not None and str(c).strip()]
-        if len(non_empty) >= 2 and any(any(k in s.lower() for k in ("torre", "estrut", "cód", "cod", "peso", "fund", "vão", "vao")) for s in non_empty):
-            hdr_idx = i
-            break
+    _STOP_CODES = {
+        "total", "subtotal", "resumo", "torre", "torres", "estrutura", "estruturas", "vertice", "vértice",
+        "rev", "rev.", "revisao", "revisão", "projeto", "responsavel", "responsável", "elaborado",
+        "verificado", "aprovado", "data", "folha", "pagina", "página", "legenda", "notas", "nota",
+        "observacao", "observação", "observacoes", "observações", "descricao", "descrição", "item",
+        "codigo", "código", "numero", "número", "nº", "n°", "id", "00", "0a", "0b", "r0", "r1",
+    }
 
-    headers = [str(c or "").strip() for c in rows_raw[hdr_idx]]
-    col_map = _mapear_colunas_lista_bruta(headers)
-    if col_map["torre"] is None:
-        col_map["torre"] = 0
+    melhor_candidato = None
+    melhor_score = -1.0
 
+    for aba_nome, rows in abas:
+        aba_norm = _norm_header(aba_nome)
+        penalidade_aba = -8.0 if any(k in aba_norm for k in ("capa", "revis", "indice", "rosto", "controle doc")) else 0.0
+        bonus_aba = 4.0 if any(k in aba_norm for k in ("lista", "torre", "estrut", "construc", "lc", "fundac", "planilha")) else 0.0
+
+        for i, r in enumerate(rows[:30]):
+            headers_cand = [str(c or "").strip() for c in r]
+            non_empty = [h for h in headers_cand if h]
+            if len(non_empty) < 2:
+                continue
+            cmap = _mapear_colunas_lista_bruta(headers_cand)
+            campos_hit = sum(1 for k in ("torre", "tipo_torre", "fundacao", "vao_m", "km", "peso_ton", "lat", "lon", "utm_n", "utm_e") if cmap[k] is not None)
+            if cmap["torre"] is None or campos_hit < 2:
+                continue
+
+            # Conta quantas linhas de dados válidas existem abaixo deste cabeçalho
+            idx_t = cmap["torre"]
+            valid_rows = 0
+            for dr in rows[i + 1:]:
+                if idx_t < len(dr) and dr[idx_t] is not None:
+                    cv = str(dr[idx_t]).strip()
+                    if cv and cv.lower() not in _STOP_CODES and len(cv) <= 36:
+                        valid_rows += 1
+            if valid_rows < 2:
+                continue
+
+            score = campos_hit * 5.0 + min(valid_rows, 300) * 0.25 + bonus_aba + penalidade_aba
+            if cmap["lat"] is not None and cmap["lon"] is not None:
+                score += 4.0
+            if cmap["utm_e"] is not None and cmap["utm_n"] is not None:
+                score += 4.0
+            if score > melhor_score:
+                melhor_score = score
+                melhor_candidato = (aba_nome, rows, i, headers_cand, cmap)
+
+    if melhor_candidato is None:
+        # Fallback seguro: usa a aba com mais linhas e tenta cabeçalho na primeira linha com >= 2 colunas
+        aba_nome, rows = max(abas, key=lambda ab: len(ab[1]))
+        hdr_idx = 0
+        for i, r in enumerate(rows[:30]):
+            if sum(1 for c in r if c is not None and str(c).strip()) >= 2:
+                hdr_idx = i
+                break
+        headers = [str(c or "").strip() for c in rows[hdr_idx]]
+        col_map = _mapear_colunas_lista_bruta(headers)
+        if col_map["torre"] is None:
+            col_map["torre"] = 0
+    else:
+        aba_nome, rows, hdr_idx, headers, col_map = melhor_candidato
+
+    utm_zone = _detectar_zona_utm_texto(rows)
     estruturas: List[Dict[str, Any]] = []
     fundacoes_tipos: Dict[str, int] = {}
     sem_fundacao = 0
+    coords_origem = "NENHUMA"
     seq = 1
 
-    for r in rows_raw[hdr_idx + 1:]:
-        cod_raw = r[col_map["torre"]] if col_map["torre"] < len(r) else None
+    def _get_cell(row: List[Any], key: str):
+        idx = col_map.get(key)
+        return row[idx] if (idx is not None and idx < len(row)) else None
+
+    for r in rows[hdr_idx + 1:]:
+        cod_raw = _get_cell(r, "torre")
         cod = str(cod_raw or "").strip()
-        if not cod or cod.lower() in ("total", "subtotal", "resumo", "torre", "estrutura"):
+        if not cod:
             continue
-        peso = _parse_float(r[col_map["peso_ton"]] if col_map["peso_ton"] is not None and col_map["peso_ton"] < len(r) else 14.5, 14.5)
+        cod_low = cod.lower()
+        if cod_low in _STOP_CODES or any(cod_low.startswith(p) for p in ("total ", "subtotal ", "nota ", "obs:", "legenda")):
+            continue
+        # Ignora linhas de observação textual longa na coluna de código
+        if len(cod) > 36:
+            continue
+        # Se vier float inteiro do Excel (ex: 1.0 -> "1")
+        if re.match(r"^\d+\.0$", cod):
+            cod = cod[:-2]
+
+        peso = _parse_float(_get_cell(r, "peso_ton"), 14.5)
         if peso <= 0:
             peso = 14.5
-        vao = _parse_float(r[col_map["vao_m"]] if col_map["vao_m"] is not None and col_map["vao_m"] < len(r) else 420.0, 420.0)
+
+        vao = _parse_float(_get_cell(r, "vao_m"), 420.0)
         if 0 < vao < 10.0:
             vao = vao * 1000.0  # km -> metros
         if vao <= 0:
             vao = 420.0
-        fund_txt = str(r[col_map["fundacao"]] if col_map["fundacao"] is not None and col_map["fundacao"] < len(r) else "").strip()
-        if not fund_txt:
+
+        km_val = _parse_float(_get_cell(r, "km"), -1.0)
+        if km_val > 2000.0:
+            km_val = km_val / 1000.0  # metros -> km
+
+        fund_txt = str(_get_cell(r, "fundacao") or "").strip()
+        if not fund_txt or fund_txt in ("-", "—"):
             sem_fundacao += 1
             fund_txt = "Sapata / Estaca Padrão"
         fundacoes_tipos[fund_txt] = fundacoes_tipos.get(fund_txt, 0) + 1
 
-        tipo_txt = str(r[col_map["tipo_torre"]] if col_map["tipo_torre"] is not None and col_map["tipo_torre"] < len(r) else "Autoportante").strip()
-        eh_estaiada = "estai" in tipo_txt.lower() or "gnel" in tipo_txt.lower()
-        eh_anc = (seq == 1) or (seq % 7 == 0) or ("anc" in tipo_txt.lower())
+        tipo_txt = str(_get_cell(r, "tipo_torre") or "Autoportante").strip()
+        eh_estaiada = any(k in tipo_txt.lower() for k in ("estai", "gnel", "guyed", "est."))
+        eh_anc = (seq == 1) or any(k in tipo_txt.lower() for k in ("anc", "vert", "mv", "port", "term", "fin", "ang"))
 
-        estruturas.append({
+        # Coordenadas: tenta Lat/Lon direto ou UTM (E, N) -> WGS84
+        lat_v = _parse_float(_get_cell(r, "lat"), 0.0)
+        lon_v = _parse_float(_get_cell(r, "lon"), 0.0)
+        utm_e_v = _parse_float(_get_cell(r, "utm_e"), 0.0)
+        utm_n_v = _parse_float(_get_cell(r, "utm_n"), 0.0)
+
+        has_coords = False
+        utm_raw = None
+        if -90.0 <= lat_v <= 90.0 and -180.0 <= lon_v <= 180.0 and (abs(lat_v) > 0.01 and abs(lon_v) > 0.01):
+            has_coords = True
+            coords_origem = "WGS84_XLSX"
+        elif utm_e_v > 100000.0 and utm_n_v > 1000000.0:
+            lat_v, lon_v = _utm_para_wgs84(utm_e_v, utm_n_v, zone=utm_zone, southern=True)
+            has_coords = True
+            utm_raw = (utm_e_v, utm_n_v)
+            coords_origem = f"UTM_{utm_zone}S_CONVERTIDO"
+        elif lat_v > 1000000.0 and lon_v > 100000.0:
+            # Caso colunas lat/lon contenham UTM Northing/Easting
+            lat_v, lon_v = _utm_para_wgs84(lon_v, lat_v, zone=utm_zone, southern=True)
+            has_coords = True
+            utm_raw = (lon_v, lat_v)
+            coords_origem = f"UTM_{utm_zone}S_CONVERTIDO"
+        else:
+            lat_v, lon_v = 0.0, 0.0
+
+        est_item: Dict[str, Any] = {
             "sequencia": seq,
             "codigo_projeto": cod,
             "modelo_estrutura": tipo_txt[:32] or "AT-500",
@@ -649,11 +826,22 @@ def _extrair_lista_construcao(raw_bytes: bytes, filename: str) -> Tuple[List[Dic
             "peso_aco_ton": round(peso, 2),
             "vao_vante_m": round(vao, 1),
             "tipo_fundacao": fund_txt,
-            "frente_obra": "Frente 01" if seq <= max(1, len(rows_raw) // 2) else "Frente 02",
-            "latitude": round(-21.75 - (seq * 0.0032), 6),
-            "longitude": round(-41.05 - (seq * 0.0041), 6),
-        })
+            "frente_obra": "Frente 01",
+            "latitude": round(lat_v, 6),
+            "longitude": round(lon_v, 6),
+            "_has_coords": has_coords,
+        }
+        if km_val >= 0.0:
+            est_item["km_progressivo"] = round(km_val, 3)
+        if utm_raw is not None:
+            est_item["_utm_en"] = utm_raw
+        estruturas.append(est_item)
         seq += 1
+
+    # Atualiza frente_obra proporcionalmente ao total real de torres extraídas
+    metade = max(1, len(estruturas) // 2)
+    for idx_e, e in enumerate(estruturas):
+        e["frente_obra"] = "Frente 01" if idx_e < metade else "Frente 02"
 
     if sem_fundacao > 0:
         alertas.append({
@@ -662,8 +850,12 @@ def _extrair_lista_construcao(raw_bytes: bytes, filename: str) -> Tuple[List[Dic
             "detalhe": "Aplicada fundação padrão editável para não bloquear o provisionamento."
         })
 
-    colunas_legiveis = {k: (headers[v] if v is not None and v < len(headers) else "Não detectada (padrão)") for k, v in col_map.items()}
+    colunas_legiveis = {k: (headers[v] if v is not None and v < len(headers) else "Não detectada") for k, v in col_map.items()}
     meta = {
+        "aba_utilizada": aba_nome,
+        "linha_cabecalho": hdr_idx + 1,
+        "coords_origem": coords_origem,
+        "utm_zone_inicial": utm_zone,
         "colunas_mapeadas": colunas_legiveis,
         "fundacoes_detectadas": fundacoes_tipos,
         "peso_total_ton": round(sum(e["peso_aco_ton"] for e in estruturas), 2),
@@ -770,15 +962,22 @@ def construir_baseline_completa_projeto(
         else:
             n_autop += 1
         vao_m = float(est.get("vao_vante_m", 420.0))
+        est_clean = {k: v for k, v in est.items() if not str(k).startswith("_")}
+        km_prog = est_clean.get("km_progressivo")
+        if km_prog is None:
+            km_prog = round(km_acum / 1000.0, 3)
         estruturas_norm.append({
-            **est,
-            "codigo_operacao": est.get("codigo_operacao", est["codigo_projeto"]),
-            "tipo_estrutura": est.get("tipo_estrutura", est.get("modelo_estrutura", "AT-230")),
-            "km_progressivo": round(km_acum / 1000.0, 3),
-            "distancia_progressiva_m": round(km_acum, 1),
-            "area_alagavel": bool(est.get("area_alagavel", False)),
-            "travessia_critica": est.get("travessia_critica", ""),
-            "conflito_spt_maior_30": bool(est.get("conflito_spt_maior_30", False)),
+            **est_clean,
+            "lote": est_clean.get("lote", f"{codigo_contrato} • {est_clean.get('frente_obra', 'Frente 01')}"),
+            "codigo_operacao": est_clean.get("codigo_operacao", est_clean["codigo_projeto"]),
+            "tipo_estrutura": est_clean.get("tipo_estrutura", est_clean.get("modelo_estrutura", "AT-230")),
+            "altura_util_m": est_clean.get("altura_util_m", 32.0),
+            "profundidade_minima_estaca_m": est_clean.get("profundidade_minima_estaca_m", 12.0),
+            "km_progressivo": km_prog,
+            "distancia_progressiva_m": round(float(km_prog) * 1000.0, 1),
+            "area_alagavel": bool(est_clean.get("area_alagavel", False)),
+            "travessia_critica": est_clean.get("travessia_critica", ""),
+            "conflito_spt_maior_30": bool(est_clean.get("conflito_spt_maior_30", False)),
             "pertence_caminho_critico_cpm": cm == "AUTOPORTANTE",
             "folga_fundacao_dias": 0,
             "folga_montagem_dias": 0 if cm == "AUTOPORTANTE" else 8,
@@ -791,6 +990,14 @@ def construir_baseline_completa_projeto(
         dur_total = max(30, (datetime.date.fromisoformat(data_fim_bl) - datetime.date.fromisoformat(data_inicio_bl)).days)
     except Exception:
         dur_total = 315
+
+    metade_idx = max(1, n_torres // 2)
+    f1_ini = estruturas_norm[0]["codigo_projeto"] if estruturas_norm else "1/1"
+    f1_fim = estruturas_norm[min(metade_idx - 1, n_torres - 1)]["codigo_projeto"] if estruturas_norm else meio_cod
+    f2_ini = estruturas_norm[min(metade_idx, n_torres - 1)]["codigo_projeto"] if estruturas_norm else meio_cod
+    f2_fim = estruturas_norm[-1]["codigo_projeto"] if estruturas_norm else meio_cod
+    n_f1 = metade_idx
+    n_f2 = max(1, n_torres - metade_idx)
 
     return {
         "baseline_metadata": {
@@ -810,11 +1017,11 @@ def construir_baseline_completa_projeto(
             "total_estruturas": n_torres,
             "total_torres": n_torres,
             "qtd_torres": n_torres,
-            "series_torres": f"{estruturas_norm[0]['codigo_projeto']} a {estruturas_norm[-1]['codigo_projeto']}",
+            "series_torres": f"{f1_ini} a {f2_fim}",
             "torres_estaiadas_gnel": n_estaiadas,
             "torres_autoportantes": n_autop,
-            "torres_area_alagavel": 0,
-            "travessias_criticas": 0,
+            "torres_area_alagavel": sum(1 for e in estruturas_norm if e.get("area_alagavel")),
+            "travessias_criticas": sum(1 for e in estruturas_norm if e.get("travessia_critica")),
             "peso_total_aco_ton": peso_total,
             "preco_contratual_epc_brl": round(capex_brl, 2),
             "valor_contrato_epc_brl": round(capex_brl, 2),
@@ -828,18 +1035,77 @@ def construir_baseline_completa_projeto(
             "modo_calculo_ativo": "MODO_NATIVO_CPM",
             "indice_integridade_rede_pct": 98.0,
             "justificativa_modo": f"Rede lógica validada no Pré-Voo para {nome_exibicao} ({len(pacotes_vinculados)} pacotes EAP, {n_crit} críticos CPM 0d).",
+            "justificativa_modo_calculo": f"Rede lógica validada no Pré-Voo para {nome_exibicao} ({len(pacotes_vinculados)} pacotes EAP, {n_crit} críticos CPM 0d).",
             "total_tarefas_analisadas": len(pacotes_vinculados),
+            "total_pacotes_construcao_folha": len(folhas),
             "total_links_logicos": max(1, len(pacotes_vinculados) - 1),
+            "total_links_logicos_rede": max(1, len(pacotes_vinculados) - 1),
             "qtd_criticas_cpm": n_crit,
+            "tarefas_criticas_cpm_qtd": n_crit,
             "qtd_quase_criticas": n_qc,
             "qtd_absorviveis": n_abs,
+            "taxa_open_ends_pct": 0.0,
+            "taxa_hard_constraints_pct": 0.0,
             "open_ends": [],
+            "open_ends_sem_predecessora": [],
+            "open_ends_sem_sucessora": [],
             "hard_constraints": [],
+            "hard_constraints_detectadas": [],
         },
         "tabela_produtividade_parametrica": [
-            {"disciplina": "Fundações & Civil", "escopo": f"{n_torres} torres", "duracao_dias": 140, "meta_torres_dia": round(n_torres / 140.0, 2), "meta_torres_semana": round(n_torres / 20.0, 2), "meta_fisica": f"{round(n_torres / 20.0, 2)} torres/sem", "equipes": "2 frentes / 3 equipes"},
-            {"disciplina": "Montagem Metálica", "escopo": f"{peso_total} ton", "duracao_dias": 120, "meta_torres_dia": round(n_torres / 120.0, 2), "meta_torres_semana": round(n_torres / 17.1, 2), "meta_fisica": f"{round(peso_total / 120.0, 2)} ton/dia", "equipes": "2 frentes / 4 equipes"},
-            {"disciplina": "Lançamento de Cabos", "escopo": f"{ext_km} km", "duracao_dias": 110, "meta_torres_dia": round(n_torres / 110.0, 2), "meta_torres_semana": round(n_torres / 15.7, 2), "meta_fisica": f"{round(ext_km / 110.0, 3)} km/dia", "equipes": "2 equipes lançamento"},
+            {
+                "disciplina": "Fundações & Civil",
+                "uid_mpp": pacotes_vinculados[0]["uid_ms_project"] if pacotes_vinculados else 1,
+                "pacote_referencia_mpp": "Fundações & Civil",
+                "classificacao_cpm": "CRITICO",
+                "folga_total_dias": 0,
+                "escopo": f"{n_torres} torres",
+                "escopo_quantitativo": f"{n_torres} torres",
+                "duracao_dias": 140,
+                "duracao_baseline_dias": 140,
+                "meta_torres_dia": round(n_torres / 140.0, 2),
+                "meta_torres_semana": round(n_torres / 20.0, 2),
+                "meta_fisica": f"{round(n_torres / 20.0, 2)} torres/sem",
+                "equipes": "2 frentes / 3 equipes",
+                "descricao_equipes": "2 frentes / 3 equipes civis",
+                "meta_por_equipe_semana": round((n_torres / 20.0) / 3.0, 2),
+            },
+            {
+                "disciplina": "Montagem Metálica",
+                "uid_mpp": pacotes_vinculados[min(1, len(pacotes_vinculados) - 1)]["uid_ms_project"] if pacotes_vinculados else 2,
+                "pacote_referencia_mpp": "Montagem Estruturas",
+                "classificacao_cpm": "CRITICO",
+                "folga_total_dias": 0,
+                "escopo": f"{peso_total} ton",
+                "escopo_quantitativo": f"{n_torres} torres ({peso_total} ton)",
+                "duracao_dias": 120,
+                "duracao_baseline_dias": 120,
+                "meta_torres_dia": round(n_torres / 120.0, 2),
+                "meta_torres_semana": round(n_torres / 17.1, 2),
+                "meta_ton_dia": round(peso_total / 120.0, 2),
+                "meta_fisica": f"{round(peso_total / 120.0, 2)} ton/dia",
+                "equipes": "2 frentes / 4 equipes",
+                "descricao_equipes": "2 frentes / 4 equipes montagem",
+                "meta_por_equipe_semana": round((n_torres / 17.1) / 4.0, 2),
+            },
+            {
+                "disciplina": "Lançamento de Cabos",
+                "uid_mpp": pacotes_vinculados[-1]["uid_ms_project"] if pacotes_vinculados else 3,
+                "pacote_referencia_mpp": "Lançamento & Comissionamento",
+                "classificacao_cpm": "CRITICO",
+                "folga_total_dias": 0,
+                "escopo": f"{ext_km} km",
+                "escopo_quantitativo": f"{ext_km} km ({max(1, n_torres - 1)} vãos)",
+                "duracao_dias": 110,
+                "duracao_baseline_dias": 110,
+                "meta_torres_dia": round(n_torres / 110.0, 2),
+                "meta_torres_semana": round(n_torres / 15.7, 2),
+                "meta_km_dia": round(ext_km / 110.0, 3),
+                "meta_fisica": f"{round(ext_km / 110.0, 3)} km/dia",
+                "equipes": "2 equipes lançamento",
+                "descricao_equipes": "2 equipes puller/tensionador",
+                "meta_por_equipe_semana": round((n_torres / 15.7) / 2.0, 2),
+            },
         ],
         "ordem_batalha_inicial": {
             "codigo_ordem": "OB-001",
@@ -849,10 +1115,49 @@ def construir_baseline_completa_projeto(
             "justificativa_limiar_ia": "Limiar padrão contratual de 4,5% aplicado ao novo projeto provisionado.",
             "ponto_encontro_torre": meio_cod,
             "frentes_trabalho": [
-                {"nome": "Frente 01 (Norte → Centro)", "trecho": f"{estruturas_norm[0]['codigo_projeto']} → {meio_cod}", "sentido_avanco": "Crescente", "equipes": "2 Fund. / 2 Mont. / 1 Lanç."},
-                {"nome": "Frente 02 (Sul → Centro)", "trecho": f"{estruturas_norm[-1]['codigo_projeto']} → {meio_cod}", "sentido_avanco": "Decrescente", "equipes": "1 Fund. / 2 Mont. / 1 Lanç."},
+                {
+                    "nome": "Frente 01 (Trecho Inicial → Convergência)",
+                    "trecho": f"{f1_ini} → {f1_fim}",
+                    "torre_inicial": f1_ini,
+                    "torre_final": f1_fim,
+                    "total_torres": n_f1,
+                    "sentido_avanco": "Crescente",
+                    "composicao_estruturas": f"{n_f1} estruturas ({n_autop} Autoportantes / {n_estaiadas} Estaiadas no trecho global)",
+                    "foco_critico": "Liberação de acessos, escavação e concretagem contínua de fundações.",
+                    "equipes": "2 Fund. / 2 Mont. / 1 Lanç.",
+                },
+                {
+                    "nome": "Frente 02 (Trecho Final → Convergência)",
+                    "trecho": f"{f2_fim} → {f2_ini}",
+                    "torre_inicial": f2_ini,
+                    "torre_final": f2_fim,
+                    "total_torres": n_f2,
+                    "sentido_avanco": "Decrescente",
+                    "composicao_estruturas": f"{n_f2} estruturas convergindo na Torre {meio_cod}",
+                    "foco_critico": "Sincronização de montagem metálica e lançamento de cabos até o ponto de encontro.",
+                    "equipes": "1 Fund. / 2 Mont. / 1 Lanç.",
+                },
             ],
-            "dimensionamento_recursos": {"equipes_fundacao": 3, "equipes_montagem": 4, "equipes_lancamento": 2},
+            "dimensionamento_recursos": [
+                {
+                    "disciplina": "Fundações & Civil",
+                    "meta_produtividade": f"{round(n_torres / 20.0, 2)} torres/sem",
+                    "equipes_alocadas": "3 equipes civis (2 Frente 01 + 1 Frente 02)",
+                    "equipamentos_criticos": "Escavadeiras hidráulicas, perfuratrizes e betoneiras",
+                },
+                {
+                    "disciplina": "Montagem Metálica",
+                    "meta_produtividade": f"{round(peso_total / 120.0, 2)} ton/dia",
+                    "equipes_alocadas": "4 equipes de montagem (2 por frente)",
+                    "equipamentos_criticos": "Guindastes, paus de carga e caminhões Munck",
+                },
+                {
+                    "disciplina": "Lançamento de Cabos",
+                    "meta_produtividade": f"{round(ext_km / 110.0, 3)} km/dia",
+                    "equipes_alocadas": "2 equipes de lançamento",
+                    "equipamentos_criticos": "Conjuntos Puller / Tensionador e bobinas de cabo condutor",
+                },
+            ],
         },
         "pacotes_vinculados": pacotes_vinculados,
         "estruturas": estruturas_norm,
@@ -1015,6 +1320,7 @@ def extrair_dados_kmz_kml(file_bytes: bytes, filename: str) -> Dict[str, Any]:
 
     pontos: List[Dict[str, Any]] = []
     poligonos_restricao: List[Dict[str, Any]] = []
+    linhas_tracado: List[List[Tuple[float, float]]] = []
 
     def _walk(node: ET.Element, folder_path: str = ""):
         tag = _local_tag(node)
@@ -1050,6 +1356,13 @@ def extrair_dados_kmz_kml(file_bytes: bytes, filename: str) -> Dict[str, Any]:
                         "pasta_kml": cur_folder,
                     })
 
+            # Verifica <LineString> (traçado contínuo da LT)
+            for ls_elem in (e for e in node.iter() if _local_tag(e) == "LineString"):
+                c_elem = next((e for e in ls_elem.iter() if _local_tag(e) == "coordinates"), None)
+                coords_ls = _parse_kml_coords(c_elem.text if c_elem is not None else "")
+                if len(coords_ls) >= 2:
+                    linhas_tracado.append([(round(lat, 6), round(lon, 6)) for lon, lat in coords_ls])
+
             # Verifica <Polygon> com termos de restrição fundiária/ambiental
             poly_elem = next((e for e in node.iter() if _local_tag(e) == "Polygon"), None)
             if poly_elem is not None and any(t in ctx_lower for t in _TERMOS_RESTRICAO_GEO):
@@ -1068,6 +1381,22 @@ def extrair_dados_kmz_kml(file_bytes: bytes, filename: str) -> Dict[str, Any]:
             _walk(child, cur_folder)
 
     _walk(root)
+
+    # Seleciona a polilinha principal mais longa (ou concatena vértices das torres)
+    tracado_principal: List[Tuple[float, float]] = []
+    if linhas_tracado:
+        tracado_principal = max(linhas_tracado, key=len)
+    elif pontos:
+        tracado_principal = [(pt["latitude"], pt["longitude"]) for pt in pontos]
+
+    # Calcula centroide geográfico do KMZ (usado para validar zona UTM do Excel)
+    centroide_kmz: Optional[Tuple[float, float]] = None
+    pts_ref = [(p["latitude"], p["longitude"]) for p in pontos] or tracado_principal
+    if pts_ref:
+        centroide_kmz = (
+            round(sum(p[0] for p in pts_ref) / len(pts_ref), 6),
+            round(sum(p[1] for p in pts_ref) / len(pts_ref), 6),
+        )
 
     # Calcula vãos sequenciais via Haversine e verifica proximidade/interseção com polígonos de restrição
     torres_finais: List[Dict[str, Any]] = []
@@ -1113,6 +1442,12 @@ def extrair_dados_kmz_kml(file_bytes: bytes, filename: str) -> Dict[str, Any]:
         })
 
     extensao_km = round(sum(vaos_m) / 1000.0, 3)
+    if extensao_km <= 0.0 and len(tracado_principal) >= 2:
+        dist_ls = sum(
+            _haversine_metros(tracado_principal[i][0], tracado_principal[i][1], tracado_principal[i + 1][0], tracado_principal[i + 1][1])
+            for i in range(len(tracado_principal) - 1)
+        )
+        extensao_km = round(dist_ls / 1000.0, 3)
     vao_medio_m = round(sum(vaos_m) / len(vaos_m), 1) if vaos_m else 0.0
 
     if poligonos_restricao:
@@ -1133,6 +1468,8 @@ def extrair_dados_kmz_kml(file_bytes: bytes, filename: str) -> Dict[str, Any]:
         "qtd_torres": len(torres_finais),
         "extensao_km": extensao_km,
         "vao_medio_m": vao_medio_m,
+        "tracado_coords": [[lat, lon] for lat, lon in tracado_principal],
+        "centroide_kmz": centroide_kmz,
         "zonas_restricao": [{"nome": p["nome"], "pasta": p["pasta"]} for p in poligonos_restricao],
         "torres_em_restricao": torres_em_restricao,
         "alertas": alertas,
@@ -1460,7 +1797,7 @@ def analisar_pacote_multi_fonte_pre_voo(
                 alertas.extend(als)
         elif ext in (".kmz", ".kml"):
             kr = extrair_dados_kmz_kml(fbytes, fname)
-            if kr["qtd_torres"] > 0 or kr["zonas_restricao"]:
+            if kr["qtd_torres"] > 0 or kr["zonas_restricao"] or kr.get("tracado_coords"):
                 kmz_res = kr
                 if "KMZ/KML" not in fontes_lidas:
                     fontes_lidas.append("KMZ/KML")
@@ -1482,21 +1819,57 @@ def analisar_pacote_multi_fonte_pre_voo(
             "detalhe": "Cronograma exige exportação do MS Project em Formato XML (*.xml) ou Pasta de Trabalho do Excel (*.xlsx) (Arquivo > Salvar Como)."
         })
 
-    # Consolidação de Estruturas Físicas (sem inventar 24 torres falsas)
+    # Consolidação de Estruturas Físicas (XLSX + KMZ com validação UTM e interpolação ao longo da polilinha)
     estruturas: List[Dict[str, Any]] = []
     torres_georref_qtd = 0
     extensao_kmz = 0.0
     vao_medio_kmz = 0.0
 
-    if estruturas_xlsx and kmz_res and kmz_res["torres"]:
-        kmz_by_cod = {t["codigo_projeto"].upper(): t for t in kmz_res["torres"]}
+    def _norm_cod_torre(s: Any) -> str:
+        return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+
+    if estruturas_xlsx and kmz_res and (kmz_res.get("torres") or kmz_res.get("tracado_coords")):
+        kmz_torres = kmz_res.get("torres") or []
+        kmz_by_cod = {_norm_cod_torre(t["codigo_projeto"]): t for t in kmz_torres}
+        centroide = kmz_res.get("centroide_kmz")
+        poly_latlon: List[Tuple[float, float]] = [
+            (float(p[0]), float(p[1])) for p in (kmz_res.get("tracado_coords") or [])
+        ] or [(float(t["latitude"]), float(t["longitude"])) for t in kmz_torres]
+
+        # Se a planilha trouxe UTM e temos centroide KMZ, valida e reconverte usando a zona exata do KMZ
+        zona_kmz = None
+        sul_kmz = True
+        if centroide:
+            c_lat, c_lon = centroide
+            zona_kmz = max(1, min(60, int((c_lon + 180.0) // 6.0) + 1))
+            sul_kmz = c_lat < 0.0
+
+        n_xlsx = len(estruturas_xlsx)
         for idx, e in enumerate(estruturas_xlsx):
-            k = kmz_by_cod.get(e["codigo_projeto"].upper()) or (kmz_res["torres"][idx] if idx < len(kmz_res["torres"]) else None)
-            if k:
-                e["latitude"] = k["latitude"]
-                e["longitude"] = k["longitude"]
+            if e.get("_utm_en") and zona_kmz is not None:
+                e_utm, n_utm = e["_utm_en"]
+                lat_c, lon_c = _utm_para_wgs84(e_utm, n_utm, zone=zona_kmz, southern=sul_kmz)
+                e["latitude"] = lat_c
+                e["longitude"] = lon_c
+                e["_has_coords"] = True
+
+            if not e.get("_has_coords"):
+                k = kmz_by_cod.get(_norm_cod_torre(e["codigo_projeto"]))
+                if k:
+                    e["latitude"] = k["latitude"]
+                    e["longitude"] = k["longitude"]
+                    e["_has_coords"] = True
+                elif poly_latlon:
+                    frac = idx / max(1, n_xlsx - 1) if n_xlsx > 1 else 0.0
+                    lat_i, lon_i = _interpolar_ao_longo_polilinha(poly_latlon, frac)
+                    e["latitude"] = lat_i
+                    e["longitude"] = lon_i
+                    e["_has_coords"] = True
+
+            if e.get("_has_coords"):
                 torres_georref_qtd += 1
-        estruturas = estruturas_xlsx
+
+        estruturas = [{k: v for k, v in e.items() if not str(k).startswith("_")} for e in estruturas_xlsx]
         extensao_kmz = kmz_res["extensao_km"]
         vao_medio_kmz = kmz_res["vao_medio_m"]
         rastreabilidade["qtd_torres"] = "XLSX/CSV + KMZ"
@@ -1509,7 +1882,8 @@ def analisar_pacote_multi_fonte_pre_voo(
         rastreabilidade["qtd_torres"] = "KMZ"
         rastreabilidade["extensao_total_km"] = "KMZ"
     elif estruturas_xlsx:
-        estruturas = estruturas_xlsx
+        torres_georref_qtd = sum(1 for e in estruturas_xlsx if e.get("_has_coords"))
+        estruturas = [{k: v for k, v in e.items() if not str(k).startswith("_")} for e in estruturas_xlsx]
         rastreabilidade["qtd_torres"] = "XLSX/CSV"
         rastreabilidade["extensao_total_km"] = "XLSX/CSV"
 

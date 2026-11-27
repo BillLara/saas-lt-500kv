@@ -754,6 +754,11 @@ def _popular_dados_iniciais_schema_projeto(
         (json.dumps(bl_data, ensure_ascii=False), now_iso)
     )
 
+    if schema_name != "public":
+        cur.execute("DELETE FROM status_torres")
+        cur.execute("DELETE FROM revisoes_baseline")
+        cur.execute("DELETE FROM revisoes_ordem_batalha")
+
     st_map = {cod: (sf, sm, sl) for (cod, sf, sm, sl) in (status_iniciais or [])}
     batch_torres = []
     for est in bl_data.get("estruturas", []):
@@ -1072,6 +1077,57 @@ def criar_projeto_sandbox_teste(payload: CriarSandboxInput = Body(default=CriarS
             "role": "admin",
         },
         "provisionamento": prov,
+    }
+
+
+@app.post("/api/admin/projetos/{project_slug}/re-sincronizar")
+def re_sincronizar_projeto_isolado(project_slug: str, payload: ConfirmarProjetoInput, admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
+    """Re-sincroniza baseline, pacotes EAP e torres de um projeto já provisionado (bloqueia public e gna-lt-500kv)."""
+    slug = re.sub(r"[^a-z0-9-]+", "-", (project_slug or "").strip().lower()).strip("-")
+    if not slug or slug == "gna-lt-500kv":
+        raise HTTPException(status_code=403, detail="A Base Demo GNA (schema public) é somente leitura e não pode ser re-sincronizada.")
+
+    conn_cat = get_db(schema_name="public")
+    cur_cat = conn_cat.cursor()
+    tabela = "public.projetos" if conn_cat._is_pg else "projetos"
+    cur_cat.execute(f"SELECT id, schema_name, is_demo FROM {tabela} WHERE project_slug = ?", (slug,))
+    row = cur_cat.fetchone()
+    if not row:
+        conn_cat.close()
+        raise HTTPException(status_code=404, detail=f"Projeto '{slug}' não encontrado.")
+    if row["is_demo"] or row["schema_name"] == "public":
+        conn_cat.close()
+        raise HTTPException(status_code=403, detail="Schema public/demo protegido.")
+    schema_name = _validate_schema_name(row["schema_name"])
+
+    bl_data = construir_baseline_completa_projeto(
+        nome_exibicao=payload.nome_exibicao.strip(),
+        codigo_contrato=payload.codigo_contrato.strip(),
+        project_slug=slug,
+        data_inicio_bl=payload.data_inicio_bl,
+        data_fim_bl=payload.data_fim_bl,
+        capex_brl=float(payload.capex_brl),
+        pacotes_eap=payload.pacotes_eap,
+        estruturas=payload.estruturas,
+        alertas_auditoria=payload.alertas_auditoria,
+    )
+
+    mat_val = round(max(0.0, min(100.0, float(payload.indice_maturidade_base or 0.0))), 1)
+    cur_cat.execute(
+        f"UPDATE {tabela} SET nome_exibicao = ?, codigo_contrato = ?, indice_maturidade_base = ? WHERE project_slug = ?",
+        (payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), mat_val, slug)
+    )
+    conn_cat.commit()
+    conn_cat.close()
+
+    _popular_dados_iniciais_schema_projeto(schema_name, bl_data)
+    return {
+        "sucesso": True,
+        "project_slug": slug,
+        "schema_name": schema_name,
+        "total_torres": len(bl_data.get("estruturas", [])),
+        "total_pacotes": len(bl_data.get("pacotes_vinculados", [])),
+        "indice_maturidade_base": mat_val,
     }
 
 

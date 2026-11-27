@@ -622,6 +622,12 @@
         <!-- DETALHE DA TORRE SELECIONADA -->
         <div class="glass rounded-xl p-4 flex flex-col justify-between space-y-4">
           <div>
+            <div class="mb-3">
+              <label for="seletor-torre-mapa" class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1">Seletor Rápido de Estrutura / Torre</label>
+              <select id="seletor-torre-mapa" onchange="selecionarTorreNoMapa(this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:border-cyan-400 focus:outline-none">
+                <option value="">Carregando torres...</option>
+              </select>
+            </div>
             <div class="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <span class="text-xs uppercase tracking-wider text-cyan-400 font-semibold" id="det-lote">Selecione uma Torre</span>
@@ -682,8 +688,8 @@
       <div class="glass rounded-xl p-4">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h2 class="font-bold text-sm text-white">Linha de Balanço Linear — 84 Torres (0/1 a 37/2) + 2 Pórticos</h2>
-            <p class="text-xs text-slate-400">Frente 01: 0/1 → 18/1 (Norte-Sul) | Frente 02: 37/2 → 19/1 (Sul-Norte) • Bordas vermelhas tracejadas indicam alerta no Caminho Crítico CPM.</p>
+            <h2 id="lb-titulo" class="font-bold text-sm text-white">Linha de Balanço Linear — 84 Torres (0/1 a 37/2) + 2 Pórticos</h2>
+            <p id="lb-subtitulo" class="text-xs text-slate-400">Frente 01: 0/1 → 18/1 (Norte-Sul) | Frente 02: 37/2 → 19/1 (Sul-Norte) • Bordas vermelhas tracejadas indicam alerta no Caminho Crítico CPM.</p>
           </div>
           <div class="flex gap-3 text-xs">
             <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Concluído</span>
@@ -1293,13 +1299,18 @@
         activeBtn.classList.add('border-cyan-400', 'text-cyan-300', 'font-bold');
         activeBtn.classList.remove('border-transparent', 'text-slate-400', 'font-semibold');
       }
-      if (tabId === 'tab-mapa' && mapInstance) {
-        setTimeout(() => {
-          mapInstance.invalidateSize();
-          if (window._lastMapBounds && window._lastMapBounds.isValid()) {
-            mapInstance.fitBounds(window._lastMapBounds, { padding: [36, 36], maxZoom: 14 });
-          }
-        }, 160);
+      if (tabId === 'tab-mapa') {
+        if (!mapInstance && cockpitData) {
+          renderizarMapa();
+        }
+        if (mapInstance) {
+          setTimeout(() => {
+            mapInstance.invalidateSize(true);
+            if (window._lastMapBounds && window._lastMapBounds.isValid()) {
+              mapInstance.fitBounds(window._lastMapBounds, { padding: [40, 40], maxZoom: 13 });
+            }
+          }, 120);
+        }
       }
     }
 
@@ -1320,18 +1331,31 @@
     async function carregarCockpit() {
       const res = await fetch('/api/cockpit');
       cockpitData = await res.json();
-      renderizarKPIs();
-      renderizarCurvaS();
-      renderizarProdBaselineVsReal();
-      renderizarOrdemBatalhaEParametrica();
-      renderizarTabelaPacotes();
-      renderizarMapa();
-      renderizarLinhaBalanco();
-      renderizarDetalheTorre(torreSelecionada);
-      renderizarOrdens();
-      renderizarMonteCarloVaR();
-      renderizarAuditoriaGovernanca();
-      renderizarEapEGanttGov();
+      const ests = cockpitData.estruturas || [];
+      if (ests.length > 0 && !ests.some(e => e.codigo_projeto === torreSelecionada)) {
+        torreSelecionada = ests[0].codigo_projeto;
+      }
+      const steps = [
+        ['renderizarKPIs', renderizarKPIs],
+        ['renderizarCurvaS', renderizarCurvaS],
+        ['renderizarProdBaselineVsReal', renderizarProdBaselineVsReal],
+        ['renderizarOrdemBatalhaEParametrica', renderizarOrdemBatalhaEParametrica],
+        ['renderizarTabelaPacotes', renderizarTabelaPacotes],
+        ['renderizarMapa', renderizarMapa],
+        ['renderizarLinhaBalanco', renderizarLinhaBalanco],
+        ['renderizarDetalheTorre', () => renderizarDetalheTorre(torreSelecionada)],
+        ['renderizarOrdens', renderizarOrdens],
+        ['renderizarMonteCarloVaR', renderizarMonteCarloVaR],
+        ['renderizarAuditoriaGovernanca', renderizarAuditoriaGovernanca],
+        ['renderizarEapEGanttGov', renderizarEapEGanttGov],
+      ];
+      for (const [nome, fn] of steps) {
+        try {
+          fn();
+        } catch (err) {
+          console.error(`[Cockpit] Falha isolada em ${nome}:`, err);
+        }
+      }
     }
 
     function renderizarKPIs() {
@@ -1482,17 +1506,25 @@
         while (cm >= 12) { cm -= 12; cy += 1; }
         if (ticksMensais.length > 24) break;
       }
+      const clampX = (x, margin = 45) => Math.max(padL + margin, Math.min(W - padR - margin, x));
+      const smartAnchor = (x) => (x <= padL + 58 ? 'start' : (x >= W - padR - 58 ? 'end' : 'middle'));
+
       ticksMensais.forEach(([iso, rot]) => {
         const x = xTime(iso);
+        const xTxt = Math.max(padL + 18, Math.min(W - padR - 18, x));
+        const anc = x <= padL + 22 ? 'start' : (x >= W - padR - 22 ? 'end' : 'middle');
         xLabels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1" />
-          <text x="${x.toFixed(1)}" y="${padT + plotH + 18}" text-anchor="middle" fill="#64748b" font-size="10">${rot}</text>`;
+          <text x="${xTxt.toFixed(1)}" y="${padT + plotH + 18}" text-anchor="${anc}" fill="#64748b" font-size="10">${rot}</text>`;
       });
 
-      // Linha vertical do Ponto de Corte Atual
+      // Linha vertical do Ponto de Corte Atual (com clamping horizontal para evitar corte nas bordas)
       const xCorte = xTime(cc.data_corte);
+      const corteBoxW = 108;
+      const corteRectX = Math.max(padL + 2, Math.min(W - padR - corteBoxW - 2, xCorte - corteBoxW / 2));
+      const corteTxtX = corteRectX + corteBoxW / 2;
       xLabels += `<line x1="${xCorte.toFixed(1)}" y1="${padT}" x2="${xCorte.toFixed(1)}" y2="${padT + plotH}" stroke="#10b981" stroke-width="1.5" stroke-dasharray="5,3" />
-        <rect x="${(xCorte - 52).toFixed(1)}" y="${padT - 22}" width="104" height="17" rx="4" fill="#064e3b" stroke="#10b981" stroke-width="1" />
-        <text x="${xCorte.toFixed(1)}" y="${padT - 10}" text-anchor="middle" fill="#6ee7b7" font-size="10" font-weight="bold">Corte: ${fmtDataCurta(cc.data_corte)}</text>`;
+        <rect x="${corteRectX.toFixed(1)}" y="${padT - 22}" width="${corteBoxW}" height="17" rx="4" fill="#064e3b" stroke="#10b981" stroke-width="1" />
+        <text x="${corteTxtX.toFixed(1)}" y="${padT - 10}" text-anchor="middle" fill="#6ee7b7" font-size="10" font-weight="bold">Corte: ${fmtDataCurta(cc.data_corte)}</text>`;
 
       // Séries contínuas (cada uma terminando exatamente em 100% na sua respectiva data)
       const ptsBl = cc.baseline_pts.map(p => `${xTime(p.data).toFixed(1)},${yPos(getVal(p)).toFixed(1)}`).join(' ');
@@ -1508,12 +1540,24 @@
         polyGanho = `<polygon points="${ida} ${volta}" fill="rgba(34, 211, 238, 0.16)" />`;
       }
 
-      // Marcos exatos de chegada em 100% com linhas de projeção verticais até o eixo X (sem sobreposição!)
+      // Marcos exatos de chegada em 100% com linhas de projeção verticais + clamping de rótulos
       const mBl = cc.marcos_100pct.baseline;
       const mMit = cc.marcos_100pct.mitigado_p80;
       const mIn = cc.marcos_100pct.inercial_p80;
       const xBl100 = xTime(mBl), xMit100 = xTime(mMit), xIn100 = xTime(mIn);
       const y100 = yPos(maxVal);
+
+      const xBlLbl = clampX(xBl100, 45), ancBl = smartAnchor(xBl100);
+      const xMitLbl = clampX(xMit100, 45), ancMit = smartAnchor(xMit100);
+      const xInLbl = Math.max(padL + 45, Math.min(W - padR - 4, xIn100));
+      const ancIn = xIn100 >= W - padR - 72 ? 'end' : (xIn100 <= padL + 58 ? 'start' : 'middle');
+      const yBlTop = y100 - 12;
+      const yMitTop = y100 - 25;
+      const yInTop = Math.abs(xInLbl - xBlLbl) < 90 ? (y100 - 38) : (y100 - 12);
+
+      const xBlBot = clampX(xBl100, 32), ancBlBot = smartAnchor(xBl100);
+      const xMitBot = clampX(xMit100, 32), ancMitBot = smartAnchor(xMit100);
+      const xInBot = clampX(xIn100, 32), ancInBot = smartAnchor(xIn100);
 
       const marcos100Svg = `
         <line x1="${xBl100.toFixed(1)}" y1="${y100.toFixed(1)}" x2="${xBl100.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3,3" opacity="0.8" />
@@ -1524,14 +1568,14 @@
         <circle cx="${xMit100.toFixed(1)}" cy="${y100.toFixed(1)}" r="5.5" fill="#22d3ee" stroke="#020617" stroke-width="2"><title>Com Mitigação P80 (100%): ${fmtDataCurta(mMit)}</title></circle>
         <circle cx="${xIn100.toFixed(1)}" cy="${y100.toFixed(1)}" r="5.5" fill="#fb7185" stroke="#020617" stroke-width="2"><title>Sem Mitigação P80 (100%): ${fmtDataCurta(mIn)}</title></circle>
 
-        <!-- Rótulos escalonados no topo (100%) e no eixo X -->
-        <text x="${(xBl100 - 4).toFixed(1)}" y="${(y100 - 14).toFixed(1)}" text-anchor="end" fill="#38bdf8" font-size="10" font-weight="bold" font-family="monospace">BL: ${fmtDataCurta(mBl)}</text>
-        <text x="${xMit100.toFixed(1)}" y="${(y100 - 27).toFixed(1)}" text-anchor="middle" fill="#22d3ee" font-size="10" font-weight="bold" font-family="monospace">Mit: ${fmtDataCurta(mMit)}</text>
-        <text x="${(xIn100 + 4).toFixed(1)}" y="${(y100 - 14).toFixed(1)}" text-anchor="start" fill="#fb7185" font-size="10" font-weight="bold" font-family="monospace">Inerc: ${fmtDataCurta(mIn)}</text>
+        <!-- Rótulos escalonados e clamped no topo (100%) e no eixo X -->
+        <text x="${xBlLbl.toFixed(1)}" y="${yBlTop.toFixed(1)}" text-anchor="${ancBl}" fill="#38bdf8" font-size="10" font-weight="bold" font-family="monospace">BL: ${fmtDataCurta(mBl)}</text>
+        <text x="${xMitLbl.toFixed(1)}" y="${yMitTop.toFixed(1)}" text-anchor="${ancMit}" fill="#22d3ee" font-size="10" font-weight="bold" font-family="monospace">Mit: ${fmtDataCurta(mMit)}</text>
+        <text x="${xInLbl.toFixed(1)}" y="${yInTop.toFixed(1)}" text-anchor="${ancIn}" fill="#fb7185" font-size="10" font-weight="bold" font-family="monospace">Inerc: ${fmtDataCurta(mIn)}</text>
 
-        <text x="${xBl100.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mBl).slice(0,6)}</text>
-        <text x="${xMit100.toFixed(1)}" y="${padT + plotH + 46}" text-anchor="middle" fill="#22d3ee" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mMit).slice(0,6)}</text>
-        <text x="${xIn100.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="middle" fill="#fb7185" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mIn).slice(0,6)}</text>
+        <text x="${xBlBot.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="${ancBlBot}" fill="#38bdf8" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mBl).slice(0,6)}</text>
+        <text x="${xMitBot.toFixed(1)}" y="${padT + plotH + 46}" text-anchor="${ancMitBot}" fill="#22d3ee" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mMit).slice(0,6)}</text>
+        <text x="${xInBot.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="${ancInBot}" fill="#fb7185" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mIn).slice(0,6)}</text>
       `;
 
       // Pontos interativos com tooltip ao passar o mouse (amostrados nos pontos contínuos)
@@ -1616,20 +1660,32 @@
     }
 
     function renderizarOrdemBatalhaEParametrica() {
-      const ob = cockpitData.ordem_batalha_vigente;
-      document.getElementById('ob-titulo').textContent = `${ob.codigo_ordem} — ${ob.titulo}`;
-      document.getElementById('ob-justificativa').textContent = ob.justificativa_limiar_ia;
+      const ob = cockpitData.ordem_batalha_vigente || {};
+      document.getElementById('ob-titulo').textContent = `${ob.codigo_ordem || 'OB-001'} — ${ob.titulo || 'Ordem de Batalha'}`;
+      document.getElementById('ob-justificativa').textContent = ob.justificativa_limiar_ia || '';
 
-      document.getElementById('ob-frentes').innerHTML = ob.frentes_trabalho.map(f => `
+      const frentes = Array.isArray(ob.frentes_trabalho) ? ob.frentes_trabalho : [];
+      document.getElementById('ob-frentes').innerHTML = frentes.map(f => `
         <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5 text-xs">
-          <div class="text-cyan-400 font-bold uppercase">${f.sentido_avanco}</div>
-          <div class="text-sm font-bold text-white">${f.nome}</div>
-          <div class="text-slate-300"><b>Intervalo:</b> ${f.torre_inicial} até ${f.torre_final} (${f.total_torres} torres)</div>
-          <div class="text-slate-300"><b>Composição:</b> ${f.composicao_estruturas}</div>
-          <div class="text-amber-300 pt-1"><b>Foco Tático:</b> ${f.foco_critico}</div>
+          <div class="text-cyan-400 font-bold uppercase">${f.sentido_avanco || 'Frente'}</div>
+          <div class="text-sm font-bold text-white">${f.nome || 'Frente de Obra'}</div>
+          <div class="text-slate-300"><b>Intervalo:</b> ${f.torre_inicial ? `${f.torre_inicial} até ${f.torre_final} (${f.total_torres || '-'} torres)` : (f.trecho || '—')}</div>
+          <div class="text-slate-300"><b>Composição:</b> ${f.composicao_estruturas || f.equipes || '—'}</div>
+          <div class="text-amber-300 pt-1"><b>Foco Tático:</b> ${f.foco_critico || 'Execução sequencial conforme cronograma.'}</div>
         </div>`).join('');
 
-      document.getElementById('ob-recursos').innerHTML = ob.dimensionamento_recursos.map(r => `
+      let recursos = [];
+      if (Array.isArray(ob.dimensionamento_recursos)) {
+        recursos = ob.dimensionamento_recursos;
+      } else if (ob.dimensionamento_recursos && typeof ob.dimensionamento_recursos === 'object') {
+        recursos = Object.entries(ob.dimensionamento_recursos).map(([k, v]) => ({
+          disciplina: k.replace(/_/g, ' ').toUpperCase(),
+          meta_produtividade: 'Conforme Baseline',
+          equipes_alocadas: `${v} equipe(s)`,
+          equipamentos_criticos: 'Equipamentos padrão da disciplina',
+        }));
+      }
+      document.getElementById('ob-recursos').innerHTML = recursos.map(r => `
         <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5 text-xs">
           <div class="font-bold text-emerald-400">${r.disciplina}</div>
           <div class="text-slate-300"><b>Meta:</b> ${r.meta_produtividade}</div>
@@ -1640,22 +1696,24 @@
       const tbody = document.getElementById('tabela-prod-parametrica-body');
       const rows = cockpitData.tabela_produtividade_parametrica || [];
       tbody.innerHTML = rows.map(r => {
-        const badge = r.classificacao_cpm === 'CRITICO'
+        const cpmCls = r.classificacao_cpm || 'CRITICO';
+        const folgaD = r.folga_total_dias ?? 0;
+        const badge = cpmCls === 'CRITICO'
           ? '<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold">CRÍTICO (0d)</span>'
-          : (r.classificacao_cpm === 'QUASE_CRITICO'
-            ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">QUASE-CRÍTICO (${r.folga_total_dias}d)</span>`
-            : `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">ABSORVÍVEL (${r.folga_total_dias}d)</span>`);
-        const extra = r.meta_ton_dia ? `${r.meta_ton_dia} ton/dia` : (r.meta_km_dia ? `${r.meta_km_dia} km/dia` : '—');
+          : (cpmCls === 'QUASE_CRITICO'
+            ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">QUASE-CRÍTICO (${folgaD}d)</span>`
+            : `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">ABSORVÍVEL (${folgaD}d)</span>`);
+        const extra = r.meta_ton_dia ? `${r.meta_ton_dia} ton/dia` : (r.meta_km_dia ? `${r.meta_km_dia} km/dia` : (r.meta_fisica || '—'));
         return `
           <tr class="hover:bg-slate-800/40">
             <td class="py-2.5 px-3 font-bold text-white">${r.disciplina}</td>
-            <td class="py-2.5 px-3 font-mono text-slate-300">UID ${r.uid_mpp} — ${r.pacote_referencia_mpp}</td>
+            <td class="py-2.5 px-3 font-mono text-slate-300">${r.uid_mpp ? `UID ${r.uid_mpp} — ` : ''}${r.pacote_referencia_mpp || r.disciplina}</td>
             <td class="py-2.5 px-3">${badge}</td>
-            <td class="py-2.5 px-3 text-slate-300">${r.escopo_quantitativo}</td>
-            <td class="py-2.5 px-3 font-mono text-slate-300">${r.duracao_baseline_dias}d</td>
-            <td class="py-2.5 px-3 font-mono font-bold text-cyan-300">${r.meta_torres_dia} t/dia (${r.meta_torres_semana} t/sem)</td>
+            <td class="py-2.5 px-3 text-slate-300">${r.escopo_quantitativo || r.escopo || '—'}</td>
+            <td class="py-2.5 px-3 font-mono text-slate-300">${r.duracao_baseline_dias || r.duracao_dias || 0}d</td>
+            <td class="py-2.5 px-3 font-mono font-bold text-cyan-300">${r.meta_torres_dia || 0} t/dia (${r.meta_torres_semana || 0} t/sem)</td>
             <td class="py-2.5 px-3 font-mono font-bold text-amber-300">${extra}</td>
-            <td class="py-2.5 px-3 text-slate-300">${r.descricao_equipes} <span class="text-emerald-300 font-mono block">${r.meta_por_equipe_semana} t/sem por equipe</span></td>
+            <td class="py-2.5 px-3 text-slate-300">${r.descricao_equipes || r.equipes || '—'} ${r.meta_por_equipe_semana ? `<span class="text-emerald-300 font-mono block">${r.meta_por_equipe_semana} t/sem por equipe</span>` : ''}</td>
           </tr>`;
       }).join('');
     }
@@ -1772,19 +1830,47 @@
         m.addTo(markersLayer);
       });
 
+      // Popular Seletor Rápido de Torres na Aba 3
+      const selMapa = document.getElementById('seletor-torre-mapa');
+      if (selMapa) {
+        const todasEsts = cockpitData.estruturas || [];
+        selMapa.innerHTML = todasEsts.length === 0
+          ? '<option value="">Nenhuma estrutura cadastrada</option>'
+          : todasEsts.map(e => `<option value="${e.codigo_projeto}" ${e.codigo_projeto === torreSelecionada ? 'selected' : ''}>Torre ${e.codigo_projeto} — ${e.tipo_estrutura || e.modelo_estrutura || 'LT'} (KM ${e.km_progressivo ?? 0})</option>`).join('');
+      }
+
       // fitBounds dinâmico: centraliza automaticamente no traçado KMZ de qualquer empreendimento
       if (coordsBounds.length > 0) {
         const bounds = L.latLngBounds(coordsBounds);
         window._lastMapBounds = bounds;
-        mapInstance.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
+        setTimeout(() => {
+          if (mapInstance) {
+            mapInstance.invalidateSize(true);
+            if (bounds.isValid()) {
+              mapInstance.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+            }
+          }
+        }, 120);
+      }
+    }
+
+    function selecionarTorreNoMapa(cod) {
+      if (!cod || !cockpitData) return;
+      torreSelecionada = cod;
+      renderizarDetalheTorre(cod);
+      const est = (cockpitData.estruturas || []).find(e => e.codigo_projeto === cod);
+      if (est && mapInstance && Number.isFinite(Number(est.latitude)) && Number.isFinite(Number(est.longitude)) && (Number(est.latitude) !== 0 || Number(est.longitude) !== 0)) {
+        mapInstance.setView([Number(est.latitude), Number(est.longitude)], Math.max(mapInstance.getZoom(), 13), { animate: true });
       }
     }
 
     function renderizarDetalheTorre(cod) {
-      const est = (cockpitData.estruturas || []).find(e => e.codigo_projeto === cod) || cockpitData.estruturas[0];
+      const est = (cockpitData.estruturas || []).find(e => e.codigo_projeto === cod) || (cockpitData.estruturas || [])[0];
       if (!est) return;
-      document.getElementById('det-lote').textContent = est.lote;
-      document.getElementById('det-titulo').textContent = `Torre ${est.codigo_projeto} (Op. ${est.codigo_operacao})`;
+      const selMapa = document.getElementById('seletor-torre-mapa');
+      if (selMapa && selMapa.value !== est.codigo_projeto) selMapa.value = est.codigo_projeto;
+      document.getElementById('det-lote').textContent = est.lote || est.frente_obra || 'Estrutura';
+      document.getElementById('det-titulo').textContent = `Torre ${est.codigo_projeto} (Op. ${est.codigo_operacao || est.codigo_projeto})`;
       const bc = document.getElementById('det-badge-crit');
       bc.textContent = est.criticidade_ia;
       bc.className = `px-2.5 py-1 rounded text-xs font-bold ${est.criticidade_ia === 'VERMELHO' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : (est.criticidade_ia === 'AMARELO' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40')}`;
@@ -1809,12 +1895,24 @@
 
     function renderizarLinhaBalanco() {
       const grid = document.getElementById('grid-linha-balanco');
+      const ests = cockpitData.estruturas || [];
+      const pa = cockpitData.projeto_ativo || {};
+      const isGna = (pa.project_slug || 'gna-lt-500kv') === 'gna-lt-500kv';
+      const lbTit = document.getElementById('lb-titulo');
+      const lbSub = document.getElementById('lb-subtitulo');
+      if (!isGna && ests.length > 0) {
+        if (lbTit) lbTit.textContent = `Linha de Balanço Linear — ${ests.length} Estruturas (${ests[0].codigo_projeto} a ${ests[ests.length - 1].codigo_projeto})`;
+        if (lbSub) lbSub.textContent = `Sequência linear consolidada do projeto ${pa.nome_exibicao || pa.project_slug} • Clique em uma estrutura para detalhar no mapa.`;
+      } else if (isGna) {
+        if (lbTit) lbTit.textContent = 'Linha de Balanço Linear — 84 Torres (0/1 a 37/2) + 2 Pórticos';
+        if (lbSub) lbSub.textContent = 'Frente 01: 0/1 → 18/1 (Norte-Sul) | Frente 02: 37/2 → 19/1 (Sul-Norte) • Bordas vermelhas tracejadas indicam alerta no Caminho Crítico CPM.';
+      }
       const torresCpmAlerta = new Set((cockpitData.monte_carlo.risco_caminho_critico_cpm || {}).torres_criticas_em_alerta || []);
       const corSt = (st) => st === 'CONCLUIDO' ? 'bg-emerald-500/80 text-slate-950 font-bold' : (st === 'EM_ANDAMENTO' ? 'bg-amber-400/80 text-slate-950 font-bold' : 'bg-slate-800 text-slate-500');
-      grid.innerHTML = (cockpitData.estruturas || []).map(est => {
+      grid.innerHTML = ests.map(est => {
         const cpmRing = torresCpmAlerta.has(est.codigo_projeto) ? 'border-2 border-dashed border-rose-400' : 'border border-slate-800';
         return `
-          <div onclick="torreSelecionada='${est.codigo_projeto}';renderizarDetalheTorre('${est.codigo_projeto}')" class="cursor-pointer rounded p-1 bg-slate-900 ${cpmRing} hover:border-cyan-400 text-center space-y-0.5">
+          <div onclick="selecionarTorreNoMapa('${est.codigo_projeto}')" class="cursor-pointer rounded p-1 bg-slate-900 ${cpmRing} hover:border-cyan-400 text-center space-y-0.5">
             <div class="font-mono font-bold text-white truncate">${est.codigo_projeto}</div>
             <div class="rounded py-0.5 ${corSt(est.status_fundacao)}" title="Fundação">F</div>
             <div class="rounded py-0.5 ${corSt(est.status_montagem)}" title="Montagem">M</div>
@@ -1986,14 +2084,17 @@
           <div class="text-cyan-300 mt-0.5">Limiar: ${r.limiar_risco_toleravel_pct}% • OB: ${r.nova_ordem_batalha_codigo}</div>
         </div>`).join('');
 
-      // Popular Seletor de Ponto de Encontro da Ordem de Batalha (84 Torres)
+      // Popular Seletor de Ponto de Encontro da Ordem de Batalha (recarrega sempre ao trocar de projeto)
       const selEnc = document.getElementById('ob-rev-ponto-encontro');
-      if (selEnc && selEnc.options.length === 0) {
-        (cockpitData.estruturas || []).filter(e => e.classificacao_mecanica !== 'PORTICO').forEach(t => {
+      if (selEnc) {
+        const estsOb = (cockpitData.estruturas || []).filter(e => e.classificacao_mecanica !== 'PORTICO');
+        const alvoEnc = (cockpitData.ordem_batalha_vigente || {}).ponto_encontro_torre || (estsOb[Math.floor(estsOb.length / 2)] || {}).codigo_projeto || '18/1';
+        selEnc.innerHTML = '';
+        estsOb.forEach(t => {
           const opt = document.createElement('option');
           opt.value = t.codigo_projeto;
-          opt.textContent = `Torre ${t.codigo_projeto} (Op. ${t.codigo_operacao} — KM ${t.km_progressivo})`;
-          if (t.codigo_projeto === '18/1') opt.selected = true;
+          opt.textContent = `Torre ${t.codigo_projeto} (Op. ${t.codigo_operacao || t.codigo_projeto} — KM ${t.km_progressivo ?? 0})`;
+          if (t.codigo_projeto === alvoEnc) opt.selected = true;
           selEnc.appendChild(opt);
         });
       }
