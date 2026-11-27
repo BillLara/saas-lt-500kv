@@ -885,6 +885,59 @@ def analisar_arquivos_brutos_pre_voo(
     )
 
 
+def _safe_finite_float(val: Any, default: float = 0.0) -> float:
+    try:
+        f = float(val)
+        if math.isnan(f) or math.isinf(f):
+            return default
+        return f
+    except Exception:
+        return default
+
+
+def sanitizar_e_deduplicar_estruturas(estruturas: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Sanitiza todos os campos numéricos (NaN/inf -> default finito) e garante unicidade
+    absoluta de `codigo_projeto` (evitando UniqueViolation na PK de status_torres).
+    """
+    vistas: Dict[str, int] = {}
+    limpas: List[Dict[str, Any]] = []
+    for idx, raw in enumerate(estruturas or [], start=1):
+        est = dict(raw or {})
+        cod_base = str(est.get("codigo_projeto") or "").strip()
+        if not cod_base:
+            cod_base = f"T-{idx:03d}"
+        cod_key = cod_base.upper()
+        if cod_key in vistas:
+            vistas[cod_key] += 1
+            cod_unico = f"{cod_base}-{vistas[cod_key]}"
+            while cod_unico.upper() in vistas:
+                vistas[cod_key] += 1
+                cod_unico = f"{cod_base}-{vistas[cod_key]}"
+            vistas[cod_unico.upper()] = 1
+        else:
+            vistas[cod_key] = 1
+            cod_unico = cod_base
+
+        est["sequencia"] = idx
+        est["codigo_projeto"] = cod_unico[:48]
+        est["peso_aco_ton"] = round(max(0.1, _safe_finite_float(est.get("peso_aco_ton"), 14.5)), 2)
+        est["vao_vante_m"] = round(max(1.0, _safe_finite_float(est.get("vao_vante_m"), 420.0)), 1)
+        est["latitude"] = round(_safe_finite_float(est.get("latitude"), 0.0), 6)
+        est["longitude"] = round(_safe_finite_float(est.get("longitude"), 0.0), 6)
+        est["altura_util_m"] = round(max(1.0, _safe_finite_float(est.get("altura_util_m"), 32.0)), 1)
+        est["profundidade_minima_estaca_m"] = round(max(0.5, _safe_finite_float(est.get("profundidade_minima_estaca_m"), 12.0)), 1)
+        if est.get("km_progressivo") is not None:
+            est["km_progressivo"] = round(max(0.0, _safe_finite_float(est.get("km_progressivo"), 0.0)), 3)
+        est["modelo_estrutura"] = str(est.get("modelo_estrutura") or "AT-500").strip()[:48]
+        est["tipo_fundacao"] = str(est.get("tipo_fundacao") or "Sapata / Estaca Padrão").strip()[:80]
+        est["frente_obra"] = str(est.get("frente_obra") or "Frente 01").strip()[:48]
+        est["classificacao_mecanica"] = str(est.get("classificacao_mecanica") or "AUTOPORTANTE").strip().upper()
+        est["arranjo_isolamento"] = str(est.get("arranjo_isolamento") or "SUSPENSAO").strip().upper()
+        limpas.append(est)
+    return limpas
+
+
 def construir_baseline_completa_projeto(
     nome_exibicao: str,
     codigo_contrato: str,
@@ -897,6 +950,8 @@ def construir_baseline_completa_projeto(
     alertas_auditoria: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Monta o JSON completo da baseline isolada de um novo projeto compatível 100% com /api/cockpit."""
+    estruturas = sanitizar_e_deduplicar_estruturas(estruturas)
+    capex_brl = _safe_finite_float(capex_brl, 0.0)
     n_torres = max(1, len(estruturas))
     peso_total = round(sum(float(e.get("peso_aco_ton", 14.0)) for e in estruturas), 2)
     ext_km = round(sum(float(e.get("vao_vante_m", 420.0)) for e in estruturas) / 1000.0, 3)

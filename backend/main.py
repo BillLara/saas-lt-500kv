@@ -761,15 +761,36 @@ def _popular_dados_iniciais_schema_projeto(
 
     st_map = {cod: (sf, sm, sl) for (cod, sf, sm, sl) in (status_iniciais or [])}
     batch_torres = []
-    for est in bl_data.get("estruturas", []):
-        cod = est["codigo_projeto"]
+    cods_seen = set()
+    for idx_t, est in enumerate(bl_data.get("estruturas", []), start=1):
+        cod_base = str(est.get("codigo_projeto") or f"T-{idx_t:03d}").strip()[:48]
+        cod = cod_base
+        suf = 2
+        while cod.upper() in cods_seen:
+            cod = f"{cod_base}-{suf}"[:48]
+            suf += 1
+        cods_seen.add(cod.upper())
         sf, sm, sl = st_map.get(cod, ("NAO_INICIADO", "NAO_INICIADO", "NAO_INICIADO"))
-        batch_torres.append((cod, int(est["sequencia"]), sf, sm, sl, "VERDE", now_iso))
+        seq_val = int(est.get("sequencia") or idx_t)
+        batch_torres.append((cod, seq_val, sf, sm, sl, "VERDE", now_iso))
 
-    cur.executemany("""
-        INSERT INTO status_torres (codigo_projeto, sequencia, status_fundacao, status_montagem, status_lancamento, criticidade_ia, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, batch_torres)
+    if batch_torres:
+        if conn._is_pg:
+            cur.executemany("""
+                INSERT INTO status_torres (codigo_projeto, sequencia, status_fundacao, status_montagem, status_lancamento, criticidade_ia, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (codigo_projeto) DO UPDATE SET
+                    sequencia = EXCLUDED.sequencia,
+                    status_fundacao = EXCLUDED.status_fundacao,
+                    status_montagem = EXCLUDED.status_montagem,
+                    status_lancamento = EXCLUDED.status_lancamento,
+                    updated_at = EXCLUDED.updated_at
+            """, batch_torres)
+        else:
+            cur.executemany("""
+                INSERT OR REPLACE INTO status_torres (codigo_projeto, sequencia, status_fundacao, status_montagem, status_lancamento, criticidade_ia, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, batch_torres)
 
     bm = bl_data.get("baseline_metadata", {})
     cur.execute("""
@@ -922,9 +943,64 @@ def analisar_projeto_bruto_pre_voo(payload: AnalisarBrutoInput, admin_ctx: Dict[
     )
 
 
+def _limpar_projeto_incompleto(slug: str, schema_name: str):
+    """Rollback seguro de projeto/schema não-demo em caso de erro ou registro órfão (protege public e gna-lt-500kv)."""
+    if not slug or slug == "gna-lt-500kv" or not schema_name or schema_name == "public":
+        return
+    if not _PROJ_SCHEMA_RE.match(schema_name):
+        return
+    try:
+        conn_rb = get_db(schema_name="public")
+        cur_rb = conn_rb.cursor()
+        if conn_rb._is_pg:
+            cur_rb.execute(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE')
+            cur_rb.execute("DELETE FROM public.projetos WHERE project_slug = ? AND is_demo = FALSE", (slug,))
+        else:
+            cur_rb.execute("DELETE FROM projetos WHERE project_slug = ? AND is_demo = 0", (slug,))
+            db_path = _sqlite_path_for_schema(schema_name)
+            if os.path.exists(db_path):
+                try:
+                    os.remove(db_path)
+                except Exception:
+                    pass
+        conn_rb.commit()
+        conn_rb.close()
+    except Exception:
+        pass
+
+
+def _projeto_eh_orfao_ou_parcial(schema_name: str) -> bool:
+    """Detecta se um registro em public.projetos está órfão (sem schema ou sem baseline_json gravada)."""
+    if not schema_name or schema_name == "public" or not _PROJ_SCHEMA_RE.match(schema_name):
+        return False
+    conn_chk = get_db(schema_name="public")
+    try:
+        cur_chk = conn_chk.cursor()
+        if conn_chk._is_pg:
+            cur_chk.execute("SELECT 1 FROM information_schema.schemata WHERE schema_name = ?", (schema_name,))
+            if not cur_chk.fetchone():
+                return True
+            cur_chk.execute(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = ? AND table_name = 'projeto_baseline_json'",
+                (schema_name,)
+            )
+            if not cur_chk.fetchone():
+                return True
+            cur_chk.execute(f'SELECT COUNT(*) AS qtd FROM "{schema_name}".projeto_baseline_json WHERE id = 1')
+            row = cur_chk.fetchone()
+            return (row["qtd"] if row else 0) == 0
+        else:
+            db_path = _sqlite_path_for_schema(schema_name)
+            return not os.path.exists(db_path)
+    except Exception:
+        return True
+    finally:
+        conn_chk.close()
+
+
 @app.post("/api/admin/projetos/confirmar")
 def confirmar_e_provisionar_projeto(payload: ConfirmarProjetoInput, admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
-    """Etapa 2: Registra em public.projetos, provisiona schema isolado proj_<slug> e popula baseline inicial."""
+    """Etapa 2: Registra em public.projetos, provisiona schema isolado proj_<slug> e popula baseline inicial com rollback atômico."""
     slug = re.sub(r"[^a-z0-9-]+", "-", (payload.project_slug or "").strip().lower()).strip("-")
     if not slug or slug == "gna-lt-500kv":
         raise HTTPException(status_code=400, detail="Slug inválido ou reservado.")
@@ -939,42 +1015,63 @@ def confirmar_e_provisionar_projeto(payload: ConfirmarProjetoInput, admin_ctx: D
             detail="Cronograma exige exportação do MS Project em Formato XML (*.xml) ou Pasta de Trabalho do Excel (*.xlsx) (Arquivo > Salvar Como)."
         )
 
-    bl_data = construir_baseline_completa_projeto(
-        nome_exibicao=payload.nome_exibicao,
-        codigo_contrato=payload.codigo_contrato,
-        project_slug=slug,
-        data_inicio_bl=payload.data_inicio_bl,
-        data_fim_bl=payload.data_fim_bl,
-        capex_brl=float(payload.capex_brl),
-        pacotes_eap=payload.pacotes_eap,
-        estruturas=payload.estruturas,
-        alertas_auditoria=payload.alertas_auditoria,
-    )
-
     conn_cat = get_db(schema_name="public")
     cur_cat = conn_cat.cursor()
     tabela = "public.projetos" if conn_cat._is_pg else "projetos"
-    cur_cat.execute(f"SELECT id FROM {tabela} WHERE project_slug = ? OR schema_name = ?", (slug, schema_name))
-    if cur_cat.fetchone():
+    cur_cat.execute(f"SELECT id, project_slug, schema_name, is_demo FROM {tabela} WHERE project_slug = ? OR schema_name = ?", (slug, schema_name))
+    existente = cur_cat.fetchone()
+    if existente:
+        is_demo_ex = bool(existente["is_demo"])
+        sch_ex = existente["schema_name"]
+        slug_ex = existente["project_slug"]
         conn_cat.close()
-        raise HTTPException(status_code=409, detail=f"Já existe um projeto cadastrado com slug '{slug}' ou schema '{schema_name}'.")
-
-    mat_val = round(max(0.0, min(100.0, float(payload.indice_maturidade_base or 0.0))), 1)
-    if conn_cat._is_pg:
-        cur_cat.execute(
-            "INSERT INTO public.projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base) VALUES (?, ?, ?, ?, ?, FALSE, TRUE, ?)",
-            (slug, payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), schema_name, hash_password(payload.senha_projeto.strip()), mat_val)
-        )
+        if not is_demo_ex and sch_ex != "public" and _projeto_eh_orfao_ou_parcial(sch_ex):
+            _limpar_projeto_incompleto(slug_ex, sch_ex)
+        else:
+            raise HTTPException(status_code=409, detail=f"Já existe um projeto cadastrado com slug '{slug}' ou schema '{schema_name}'. Exclua-o primeiro ou utilize outro slug.")
     else:
-        cur_cat.execute(
-            "INSERT INTO projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base) VALUES (?, ?, ?, ?, ?, 0, 1, ?)",
-            (slug, payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), schema_name, hash_password(payload.senha_projeto.strip()), mat_val)
-        )
-    conn_cat.commit()
-    conn_cat.close()
+        conn_cat.close()
 
-    prov = provisionar_schema_projeto(schema_name)
-    _popular_dados_iniciais_schema_projeto(schema_name, bl_data)
+    try:
+        bl_data = construir_baseline_completa_projeto(
+            nome_exibicao=payload.nome_exibicao,
+            codigo_contrato=payload.codigo_contrato,
+            project_slug=slug,
+            data_inicio_bl=payload.data_inicio_bl,
+            data_fim_bl=payload.data_fim_bl,
+            capex_brl=float(payload.capex_brl or 0.0),
+            pacotes_eap=payload.pacotes_eap,
+            estruturas=payload.estruturas,
+            alertas_auditoria=payload.alertas_auditoria,
+        )
+
+        mat_val = round(max(0.0, min(100.0, float(payload.indice_maturidade_base or 0.0))), 1)
+        conn_ins = get_db(schema_name="public")
+        cur_ins = conn_ins.cursor()
+        if conn_ins._is_pg:
+            cur_ins.execute(
+                "INSERT INTO public.projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base) VALUES (?, ?, ?, ?, ?, FALSE, TRUE, ?)",
+                (slug, payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), schema_name, hash_password(payload.senha_projeto.strip()), mat_val)
+            )
+        else:
+            cur_ins.execute(
+                "INSERT INTO projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base) VALUES (?, ?, ?, ?, ?, 0, 1, ?)",
+                (slug, payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), schema_name, hash_password(payload.senha_projeto.strip()), mat_val)
+            )
+        conn_ins.commit()
+        conn_ins.close()
+
+        prov = provisionar_schema_projeto(schema_name)
+        _popular_dados_iniciais_schema_projeto(schema_name, bl_data)
+    except HTTPException:
+        _limpar_projeto_incompleto(slug, schema_name)
+        raise
+    except Exception as exc:
+        _limpar_projeto_incompleto(slug, schema_name)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Falha ao provisionar projeto '{slug}' (rollback automático executado): {type(exc).__name__}: {exc}"
+        )
 
     new_claims = {
         "sub": slug,

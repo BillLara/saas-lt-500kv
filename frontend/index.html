@@ -186,6 +186,8 @@
             </table>
           </div>
 
+          <div id="wiz-step2-erro" class="hidden p-3 rounded-xl bg-rose-950/80 border-2 border-rose-500/70 text-rose-200 font-semibold text-xs leading-relaxed"></div>
+
           <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
             <button type="button" onclick="voltarPasso1Wizard()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold">
               ← Voltar ao Passo 1
@@ -3500,7 +3502,7 @@
 
     function abrirWizardNovoProjeto() {
       window.wizardPreVooState = null;
-      document.getElementById('wiz-msg-erro').classList.add('hidden');
+      _limparErroWizard();
       document.getElementById('wiz-step-1').classList.remove('hidden');
       document.getElementById('wiz-step-2').classList.add('hidden');
       document.getElementById('wiz-titulo-etapa').textContent = 'Passo 1 de 2 — Identificação & Carga Bruta de Arquivos';
@@ -3512,6 +3514,7 @@
     }
 
     function voltarPasso1Wizard() {
+      _limparErroWizard();
       document.getElementById('wiz-step-2').classList.add('hidden');
       document.getElementById('wiz-step-1').classList.remove('hidden');
       document.getElementById('wiz-titulo-etapa').textContent = 'Passo 1 de 2 — Identificação & Carga Bruta de Arquivos';
@@ -3532,10 +3535,26 @@
       });
     }
 
+    function _limparErroWizard() {
+      const e1 = document.getElementById('wiz-msg-erro');
+      const e2 = document.getElementById('wiz-step2-erro');
+      if (e1) e1.classList.add('hidden');
+      if (e2) e2.classList.add('hidden');
+    }
+
     function _mostrarErroWizard(msg) {
-      const el = document.getElementById('wiz-msg-erro');
-      el.textContent = '❌ ' + msg;
-      el.classList.remove('hidden');
+      const step2Visivel = !document.getElementById('wiz-step-2').classList.contains('hidden');
+      const e1 = document.getElementById('wiz-msg-erro');
+      const e2 = document.getElementById('wiz-step2-erro');
+      const texto = '❌ ' + msg;
+      if (e1) { e1.textContent = texto; e1.classList.remove('hidden'); }
+      if (e2 && step2Visivel) {
+        e2.textContent = texto;
+        e2.classList.remove('hidden');
+        e2.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } else if (e1) {
+        e1.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
     }
 
     function atualizarListaArquivosWizard() {
@@ -3733,6 +3752,7 @@
     async function confirmarProvisionarNovoProjeto() {
       const st = window.wizardPreVooState;
       if (!st || st.cronograma_bloqueado) return;
+      _limparErroWizard();
       const btn = document.getElementById('btn-wiz-confirmar');
       btn.disabled = true; btn.textContent = '⏳ Provisionando Schema Isolado...';
       try {
@@ -3753,8 +3773,13 @@
             alertas_auditoria: st.alertas_auditoria
           })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Falha ao provisionar projeto.');
+        const rawText = await res.text();
+        let data = {};
+        try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
+        if (!res.ok) {
+          const detailMsg = (typeof data.detail === 'string' ? data.detail : (Array.isArray(data.detail) ? data.detail.map(x => x.msg || JSON.stringify(x)).join('; ') : '')) || rawText || 'Falha ao provisionar projeto.';
+          throw new Error(`HTTP ${res.status} — ${detailMsg}`);
+        }
         fecharWizardNovoProjeto();
         if (data.access_token && data.projeto) {
           salvarSessaoAuth(data.access_token, data.projeto);
