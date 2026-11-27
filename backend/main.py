@@ -928,7 +928,7 @@ def confirmar_e_provisionar_projeto(payload: ConfirmarProjetoInput, admin_ctx: D
     if not payload.pacotes_eap:
         raise HTTPException(
             status_code=400,
-            detail="Cronograma exige exportação nativa do MS Project em Formato XML (*.xml) (Arquivo > Salvar Como > XML)."
+            detail="Cronograma exige exportação do MS Project em Formato XML (*.xml) ou Pasta de Trabalho do Excel (*.xlsx) (Arquivo > Salvar Como)."
         )
 
     bl_data = construir_baseline_completa_projeto(

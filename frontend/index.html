@@ -121,23 +121,23 @@
           </div>
 
           <div class="pt-2 border-t border-slate-800 space-y-2.5">
-            <!-- GUIA VISUAL DE 3 PASSOS: EXPORTAÇÃO XML NO MS PROJECT -->
+            <!-- GUIA VISUAL DE 3 PASSOS: EXPORTAÇÃO XML OU XLSX NO MS PROJECT -->
             <div class="p-3 rounded-xl bg-sky-950/35 border border-sky-500/40 space-y-1.5">
-              <div class="text-[10.5px] font-extrabold text-sky-300 uppercase">📘 Como exportar o cronograma nativo do MS Project (.xml obrigatório — Zero Fallback Falso):</div>
+              <div class="text-[10.5px] font-extrabold text-sky-300 uppercase">📘 Como exportar o cronograma do MS Project (.xml ou .xlsx — Zero Fallback Falso):</div>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[10.5px] text-slate-200">
                 <div class="p-2 rounded-lg bg-slate-950/75 border border-slate-800"><b class="text-sky-400">1.</b> Abra o cronograma <code>.mpp</code> no Microsoft Project</div>
                 <div class="p-2 rounded-lg bg-slate-950/75 border border-slate-800"><b class="text-sky-400">2.</b> Clique em <b>Arquivo › Salvar Como</b></div>
-                <div class="p-2 rounded-lg bg-slate-950/75 border border-slate-800"><b class="text-sky-400">3.</b> Escolha <b>Formato XML (*.xml)</b> e anexe abaixo</div>
+                <div class="p-2 rounded-lg bg-slate-950/75 border border-slate-800"><b class="text-sky-400">3.</b> Escolha <b>Formato XML (*.xml)</b> ou <b>Excel (*.xlsx)</b> e anexe abaixo</div>
               </div>
             </div>
 
             <div class="p-4 rounded-xl bg-slate-950/85 border border-sky-500/45 space-y-2">
               <label class="block text-sky-300 font-bold uppercase text-[10.5px]">
-                📦 Pacote Misto de Arquivos Brutos do Contrato (.xml MS Project + .xlsx/.csv + .kmz/.kml + .pdf) *
+                📦 Pacote Misto de Arquivos Brutos (.xml ou .xlsx Cronograma + .xlsx/.csv Torres + .kmz/.kml + .pdf) *
               </label>
               <input type="file" id="wiz-files-pacote" multiple accept=".xml,.mpp,.xlsx,.xls,.csv,.kmz,.kml,.pdf" onchange="atualizarListaArquivosWizard()" class="w-full text-slate-300 file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:bg-sky-500/20 file:text-sky-300 file:font-bold cursor-pointer" />
               <p class="text-[10.5px] text-slate-400">
-                <b>Cronograma (.xml obrigatório)</b> + complementos físicos/contratuais: <b>Traçado (.kmz/.kml)</b>, <b>Lista de Construção/Fundações (.xlsx/.csv)</b> e <b>Contrato/Memorial (.pdf)</b>.
+                <b>Cronograma (.xml ou .xlsx do MS Project obrigatório)</b> + complementos físicos/contratuais: <b>Lista de Torres (.xlsx/.csv)</b>, <b>Traçado (.kmz/.kml)</b> e <b>Contrato/Memorial (.pdf)</b>. O motor diferencia automaticamente planilhas de Cronograma de planilhas de Torres.
               </p>
               <div id="wiz-files-preview" class="flex flex-wrap gap-1.5 pt-1"></div>
             </div>
@@ -3454,19 +3454,20 @@
         `;
       }
 
-      // 2. Badges de fontes lidas com sucesso (XML, KMZ/KML, PDF, XLSX/CSV)
+      // 2. Badges de fontes lidas com sucesso (XML / XLSX-CRONO, KMZ/KML, PDF, XLSX/CSV)
       const todasFontes = [
-        { key: 'XML', cor: 'bg-sky-500/20 text-sky-300 border-sky-400/50' },
-        { key: 'KMZ/KML', cor: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50' },
-        { key: 'PDF', cor: 'bg-rose-500/20 text-rose-300 border-rose-400/50' },
-        { key: 'XLSX/CSV', cor: 'bg-purple-500/20 text-purple-300 border-purple-400/50' }
+        { key: 'XML', label: 'XML', cor: 'bg-sky-500/20 text-sky-300 border-sky-400/50' },
+        { key: 'XLSX-CRONO', label: 'XLSX Crono', cor: 'bg-cyan-500/20 text-cyan-300 border-cyan-400/50' },
+        { key: 'KMZ/KML', label: 'KMZ/KML', cor: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50' },
+        { key: 'PDF', label: 'PDF', cor: 'bg-rose-500/20 text-rose-300 border-rose-400/50' },
+        { key: 'XLSX/CSV', label: 'XLSX/CSV Torres', cor: 'bg-purple-500/20 text-purple-300 border-purple-400/50' }
       ];
       const fontesEl = document.getElementById('wiz-prevoo-fontes');
       if (fontesEl) {
         fontesEl.innerHTML = `<span class="text-[10px] font-bold text-slate-400 uppercase">Fontes Consolidadas:</span>` +
           todasFontes.map(f => {
             const ativo = fontes.includes(f.key);
-            return `<span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${ativo ? f.cor : 'bg-slate-900 text-slate-600 border-slate-800'}">${ativo ? '✓ ' : ''}${f.key}</span>`;
+            return `<span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${ativo ? f.cor : 'bg-slate-900 text-slate-600 border-slate-800'}">${ativo ? '✓ ' : ''}${f.label}</span>`;
           }).join('') +
           (r.tensao_kv ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/50 font-mono text-[10px] font-bold">⚡ ${r.tensao_kv} kV [${rast.tensao_kv || 'PDF'}]</span>` : '');
       }
@@ -3510,7 +3511,7 @@
 
       const listaEap = d.pacotes_eap || [];
       document.getElementById('wiz-prevoo-eap-body').innerHTML = listaEap.length === 0
-        ? `<tr><td colspan="6" class="py-3 text-center text-rose-300 font-bold">⛔ Nenhuma tarefa carregada — anexe o cronograma exportado em Formato XML (*.xml) do MS Project.</td></tr>`
+        ? `<tr><td colspan="6" class="py-3 text-center text-rose-300 font-bold">⛔ Nenhuma tarefa carregada — anexe o cronograma do MS Project em Formato XML (*.xml) ou Excel (*.xlsx).</td></tr>`
         : listaEap.slice(0, 40).map((p, idx) => `
             <tr>
               <td class="py-1 font-mono text-sky-300">${p.uid_ms_project}</td>
@@ -3532,7 +3533,7 @@
         btnConf.className = bloqueado
           ? 'px-5 py-2.5 rounded-xl bg-slate-800 text-slate-500 border border-slate-700 font-extrabold cursor-not-allowed'
           : 'px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold shadow-lg transition';
-        btnConf.textContent = bloqueado ? '⛔ Bloqueado: Anexe Cronograma .XML' : '✅ Confirmar e Provisionar Schema Isolado';
+        btnConf.textContent = bloqueado ? '⛔ Bloqueado: Anexe Cronograma .XML ou .XLSX' : '✅ Confirmar e Provisionar Schema Isolado';
       }
 
       document.getElementById('wiz-step-1').classList.add('hidden');

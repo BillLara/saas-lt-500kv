@@ -5,6 +5,7 @@ import csv
 import math
 import zipfile
 import datetime
+import unicodedata
 import xml.etree.ElementTree as ET
 from typing import List, Dict, Any, Optional, Tuple
 
@@ -51,6 +52,10 @@ def _parse_float(val: Any, default: float = 0.0) -> float:
 def _parse_iso_date(val: Any) -> Optional[str]:
     if not val:
         return None
+    if isinstance(val, datetime.datetime):
+        return val.date().isoformat()
+    if isinstance(val, datetime.date):
+        return val.isoformat()
     s = str(val).strip()
     m = re.search(r"(\d{4})-(\d{2})-(\d{2})", s)
     if m:
@@ -58,6 +63,9 @@ def _parse_iso_date(val: Any) -> Optional[str]:
     m2 = re.search(r"(\d{2})/(\d{2})/(\d{4})", s)
     if m2:
         return f"{m2.group(3)}-{m2.group(2)}-{m2.group(1)}"
+    m3 = re.search(r"(\d{2})/(\d{2})/(\d{2})\b", s)
+    if m3:
+        return f"20{m3.group(3)}-{m3.group(2)}-{m3.group(1)}"
     return None
 
 
@@ -255,6 +263,288 @@ def _extrair_cronograma_xml(raw_bytes: bytes) -> Tuple[List[Dict[str, Any]], Dic
             "severidade": "AVISO",
             "titulo": f"Auditoria Topológica: {auditoria_topo['datas_invertidas_qtd']} tarefa(s) com datas invertidas (Finish < Start)",
             "detalhe": "Revisar no MS Project: " + ", ".join(inv_ex)
+        })
+
+    return pacotes, auditoria_topo, alertas
+
+
+def _norm_header(h: Any) -> str:
+    txt = unicodedata.normalize("NFKD", str(h or "")).encode("ascii", "ignore").decode("ascii").lower().strip()
+    return re.sub(r"\s+", " ", txt)
+
+
+def _ler_abas_planilha(raw_bytes: bytes, filename: str) -> List[Tuple[str, List[List[Any]]]]:
+    ext = os.path.splitext(filename or "")[1].lower()
+    abas: List[Tuple[str, List[List[Any]]]] = []
+    if ext in (".xlsx", ".xlsm") and HAS_OPENPYXL:
+        wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True, read_only=True)
+        for name in wb.sheetnames:
+            ws = wb[name]
+            rows = []
+            for r in ws.iter_rows(values_only=True):
+                if any(c is not None and str(c).strip() != "" for c in r):
+                    rows.append(list(r))
+            if rows:
+                abas.append((name, rows))
+        wb.close()
+    else:
+        txt = raw_bytes.decode("utf-8-sig", errors="replace")
+        delim = ";" if txt.count(";") > txt.count(",") else ","
+        rows = [r for r in csv.reader(io.StringIO(txt), delimiter=delim) if any(str(c).strip() != "" for c in r)]
+        if rows:
+            abas.append(("CSV", rows))
+    return abas
+
+
+def detectar_tipo_planilha_xlsx(raw_bytes: bytes, filename: str) -> str:
+    """
+    Classificador Semântico de Planilhas (.xlsx/.xls/.csv):
+    - Retorna 'CRONOGRAMA' se os cabeçalhos contiverem Nome da Tarefa/Task Name/Atividade + datas (Início/Start e Término/Finish/Baseline).
+    - Retorna 'LISTA_TORRES' se contiver colunas de estruturas/obra linear (Torre/Estrutura/Vão/Fundação/Peso).
+    """
+    try:
+        abas = _ler_abas_planilha(raw_bytes, filename)
+    except Exception:
+        return "LISTA_TORRES"
+
+    for _, rows in abas:
+        for r in rows[:15]:
+            cols = [_norm_header(c) for c in r if c is not None and str(c).strip()]
+            if len(cols) < 2:
+                continue
+            tem_tarefa = any(any(k in c for k in ("nome da tarefa", "task name", "atividade", "tarefa", "nome tarefa", "pacote")) for c in cols)
+            tem_ini = any(any(k in c for k in ("inicio", "start")) for c in cols)
+            tem_fim = any(any(k in c for k in ("termino", "fim", "finish", "baseline")) for c in cols)
+            if tem_tarefa and tem_ini and tem_fim:
+                return "CRONOGRAMA"
+
+    for _, rows in abas:
+        for r in rows[:15]:
+            cols = [_norm_header(c) for c in r if c is not None and str(c).strip()]
+            if any(any(k in c for k in ("torre", "estrutura", "vao", "fundacao", "peso", "estaca")) for c in cols):
+                return "LISTA_TORRES"
+
+    return "LISTA_TORRES"
+
+
+def _parse_predecessoras_str(pred_val: Any) -> List[Dict[str, Any]]:
+    """Converte strings MS Project ('12', '14FS+5d', '8SS', '3TI+2d; 5II') em PredecessorLink."""
+    if pred_val is None:
+        return []
+    txt = str(pred_val).strip()
+    if not txt or txt in ("-", "—", "0"):
+        return []
+    type_map = {"FF": 0, "TT": 0, "FS": 1, "TI": 1, "SF": 2, "IT": 2, "SS": 3, "II": 3}
+    links: List[Dict[str, Any]] = []
+    for tok in re.split(r"[;,]+", txt):
+        tok = tok.strip()
+        if not tok:
+            continue
+        m = re.match(r"^(\d+)\s*([A-Za-z]{2})?\s*([+-]?\s*\d+)?", tok)
+        if m:
+            p_uid = int(m.group(1))
+            rel = (m.group(2) or "FS").upper()
+            lag_raw = (m.group(3) or "0").replace(" ", "")
+            links.append({
+                "predecessor_uid": p_uid,
+                "type": type_map.get(rel, 1),
+                "link_lag": int(lag_raw) if lag_raw.lstrip("+-").isdigit() else 0,
+            })
+    return links
+
+
+def extrair_cronograma_xlsx(raw_bytes: bytes, filename: str) -> Tuple[List[Dict[str, Any]], Dict[str, Any], List[Dict[str, str]]]:
+    """
+    Extrator Nativo de Cronograma MS Project exportado em Excel (.xlsx):
+    Mapeia colunas PT-BR e EN, infere OutlineLevel/Resumo via EDT/WBS, parseia Predecessoras
+    em PredecessorLink, executa a Auditoria Topológica (3 checagens) e classifica CONSTRUTIVO vs GATE_EXTERNO.
+    """
+    alertas: List[Dict[str, str]] = []
+    pacotes: List[Dict[str, Any]] = []
+    auditoria_topo: Dict[str, Any] = {
+        "status_date": None,
+        "tarefas_sem_baseline_qtd": 0,
+        "tarefas_sem_baseline_exemplos": [],
+        "datas_invertidas_qtd": 0,
+        "datas_invertidas_exemplos": [],
+        "total_vinculos_predecessor": 0,
+        "qtd_construtivas": 0,
+        "qtd_gates_externos": 0,
+    }
+
+    try:
+        abas = _ler_abas_planilha(raw_bytes, filename)
+    except Exception as e:
+        alertas.append({"severidade": "BLOQUEIO", "titulo": f"Erro ao abrir cronograma Excel ({filename})", "detalhe": str(e)})
+        return [], auditoria_topo, alertas
+
+    alvo_rows = None
+    hdr_idx = 0
+    for _, rows in abas:
+        for i, r in enumerate(rows[:15]):
+            cols = [_norm_header(c) for c in r]
+            tem_tarefa = any(any(k in c for k in ("nome da tarefa", "task name", "atividade", "tarefa", "pacote")) for c in cols)
+            tem_ini = any(any(k in c for k in ("inicio", "start")) for c in cols)
+            tem_fim = any(any(k in c for k in ("termino", "fim", "finish", "baseline")) for c in cols)
+            if tem_tarefa and tem_ini and tem_fim:
+                alvo_rows = rows
+                hdr_idx = i
+                break
+        if alvo_rows is not None:
+            break
+
+    if not alvo_rows:
+        return [], auditoria_topo, alertas
+
+    headers_norm = [_norm_header(c) for c in alvo_rows[hdr_idx]]
+
+    def _find_col(exact_or_sub: Tuple[str, ...], exclude: Tuple[str, ...] = ()) -> Optional[int]:
+        for idx, h in enumerate(headers_norm):
+            if any(ex in h for ex in exclude):
+                continue
+            if any(k == h or k in h for k in exact_or_sub):
+                return idx
+        return None
+
+    c_uid = _find_col(("uid", "id exclusivo", "unique id"))
+    c_id = _find_col(("id", "num", "item"), exclude=("uid", "exclusivo", "unique", "atividade"))
+    c_wbs = _find_col(("edt", "wbs", "nivel", "outline"))
+    c_nome = _find_col(("nome da tarefa", "task name", "atividade", "tarefa", "pacote"))
+    c_dur = _find_col(("duracao", "duration", "dur."))
+    c_bl_ini = _find_col(("inicio da linha de base", "baseline start", "inicio bl", "inicio baseline"))
+    c_bl_fim = _find_col(("termino da linha de base", "baseline finish", "fim bl", "termino bl", "fim baseline", "termino baseline"))
+    c_ini = _find_col(("inicio", "start"), exclude=("linha de base", "baseline", " bl"))
+    c_fim = _find_col(("termino", "fim", "finish"), exclude=("linha de base", "baseline", " bl"))
+    c_pred = _find_col(("predecessora", "predecessor"))
+    c_pct = _find_col(("% concluid", "% complete", "avanco", "progresso", "percent"))
+    c_slack = _find_col(("folga total", "total slack", "folga", "slack"))
+
+    def _cell(row, idx):
+        return row[idx] if (idx is not None and idx < len(row)) else None
+
+    raw_items: List[Dict[str, Any]] = []
+    seq_auto = 1
+    for r in alvo_rows[hdr_idx + 1:]:
+        nome = str(_cell(r, c_nome) or "").strip()
+        if not nome:
+            continue
+        id_val = int(_parse_float(_cell(r, c_id), seq_auto)) if _cell(r, c_id) is not None else seq_auto
+        uid_val = int(_parse_float(_cell(r, c_uid), id_val)) if _cell(r, c_uid) is not None else id_val
+        wbs_str = str(_cell(r, c_wbs) or "").strip()
+        outline_lvl = len([p for p in wbs_str.split(".") if p.strip()]) if wbs_str else 1
+
+        bl_start = _parse_iso_date(_cell(r, c_bl_ini))
+        bl_finish = _parse_iso_date(_cell(r, c_bl_fim))
+        start_dt = _parse_iso_date(_cell(r, c_ini))
+        finish_dt = _parse_iso_date(_cell(r, c_fim))
+        ini_ef = bl_start or start_dt
+        fim_ef = bl_finish or finish_dt
+        if not ini_ef or not fim_ef:
+            continue
+
+        dur_raw = _cell(r, c_dur)
+        dur_num = int(round(_parse_float(re.sub(r"[a-zA-Zçãõ]+", "", str(dur_raw or "")), -1))) if dur_raw is not None else -1
+        if dur_num < 0:
+            try:
+                dur_num = max(0, (datetime.date.fromisoformat(fim_ef) - datetime.date.fromisoformat(ini_ef)).days)
+            except Exception:
+                dur_num = 15
+
+        slack_raw = _cell(r, c_slack)
+        slack_dias = max(0, int(round(_parse_float(re.sub(r"[a-zA-Zçãõ]+", "", str(slack_raw or "0")), 0.0))))
+        pct_raw = _parse_float(_cell(r, c_pct), 0.0)
+        if 0 < pct_raw <= 1.0 and isinstance(_cell(r, c_pct), float):
+            pct_raw = round(pct_raw * 100.0, 2)
+
+        preds = _parse_predecessoras_str(_cell(r, c_pred))
+        raw_items.append({
+            "uid": uid_val, "id": id_val, "wbs": wbs_str, "outline_level": outline_lvl,
+            "nome": nome, "bl_start": bl_start, "bl_finish": bl_finish,
+            "start_dt": start_dt, "finish_dt": finish_dt, "ini_ef": ini_ef, "fim_ef": fim_ef,
+            "dur": dur_num, "slack": slack_dias, "pct": pct_raw, "preds": preds,
+        })
+        seq_auto += 1
+
+    # Infere pacotes resumo pela hierarquia WBS/EDT (se um WBS é prefixo do próximo)
+    wbs_list = [it["wbs"] for it in raw_items]
+    sem_bl_ex: List[str] = []
+    inv_ex: List[str] = []
+    total_links = 0
+
+    for idx, it in enumerate(raw_items):
+        w = it["wbs"]
+        is_summary = False
+        if w:
+            pref = w + "."
+            if any(ow.startswith(pref) for ow in wbs_list[idx + 1:]):
+                is_summary = True
+        is_milestone = (it["dur"] == 0)
+
+        tem_baseline = bool(it["bl_start"] and it["bl_finish"])
+        if not tem_baseline and not is_summary:
+            auditoria_topo["tarefas_sem_baseline_qtd"] += 1
+            if len(sem_bl_ex) < 5:
+                sem_bl_ex.append(f"UID {it['uid']} ({it['nome']})")
+
+        data_invertida = bool(it["fim_ef"] < it["ini_ef"])
+        if data_invertida:
+            auditoria_topo["datas_invertidas_qtd"] += 1
+            if len(inv_ex) < 5:
+                inv_ex.append(f"UID {it['uid']} ({it['nome']}: {it['ini_ef']} > {it['fim_ef']})")
+
+        total_links += len(it["preds"])
+        escopo_epc = _classificar_escopo_epc(it["nome"])
+        if not is_summary:
+            if escopo_epc == "GATE_EXTERNO":
+                auditoria_topo["qtd_gates_externos"] += 1
+            else:
+                auditoria_topo["qtd_construtivas"] += 1
+
+        n_up = it["nome"].upper()
+        etapa = "FUNDACAO"
+        if any(k in n_up for k in ("MONTAG", "ESTRUT", "ESTAIAD", "AUTOPORT")):
+            etapa = "MONTAGEM"
+        elif any(k in n_up for k in ("LANC", "LANÇ", "CABO", "JUMPER", "TRAVESS", "COMISSION", "ENERGIZ", "ENTREGA")):
+            etapa = "LANCAMENTO"
+
+        pacotes.append({
+            "uid_ms_project": it["uid"],
+            "id_tarefa": it["id"],
+            "nome_pacote": it["nome"],
+            "outline_level": it["outline_level"],
+            "etapa_macro": etapa,
+            "escopo_epc": escopo_epc,
+            "eh_resumo_eap": is_summary,
+            "eh_marco_milestone": is_milestone,
+            "tem_baseline_xml": tem_baseline,
+            "data_invertida": data_invertida,
+            "data_inicio_planejada": it["ini_ef"],
+            "data_fim_planejada": it["fim_ef"],
+            "data_inicio_atual": it["start_dt"],
+            "data_fim_atual": it["finish_dt"],
+            "duracao_dias": it["dur"],
+            "folga_total_dias": it["slack"],
+            "eh_critico_cpm": it["slack"] == 0,
+            "avanco_inicial_pct": it["pct"],
+            "predecessoras": it["preds"],
+            "qtd_predecessoras": len(it["preds"]),
+        })
+
+    auditoria_topo["tarefas_sem_baseline_exemplos"] = sem_bl_ex
+    auditoria_topo["datas_invertidas_exemplos"] = inv_ex
+    auditoria_topo["total_vinculos_predecessor"] = total_links
+
+    if auditoria_topo["tarefas_sem_baseline_qtd"] > 0:
+        alertas.append({
+            "severidade": "AVISO",
+            "titulo": f"Auditoria Topológica (.xlsx): {auditoria_topo['tarefas_sem_baseline_qtd']} tarefa(s) sem Baseline",
+            "detalhe": "Usando Início/Término atuais como referência para: " + ", ".join(sem_bl_ex)
+        })
+    if auditoria_topo["datas_invertidas_qtd"] > 0:
+        alertas.append({
+            "severidade": "AVISO",
+            "titulo": f"Auditoria Topológica (.xlsx): {auditoria_topo['datas_invertidas_qtd']} tarefa(s) com datas invertidas",
+            "detalhe": "Revisar na planilha: " + ", ".join(inv_ex)
         })
 
     return pacotes, auditoria_topo, alertas
@@ -975,36 +1265,44 @@ def calcular_indice_maturidade_base(
     pdf_params: Dict[str, Any],
     pdf_quants: Dict[str, Any],
     marco_100_data: Optional[str],
+    formato_cronograma: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Índice Determinístico de Maturidade / Confiabilidade da Base (0% a 100%):
-      - 40% Cronograma (.xml): XML nativo (20%) + Baseline válido sem datas invertidas (10%) + PredecessorLink (10%)
+      - 40% Cronograma (.xml até 40% | .xlsx até 35%): formato nativo (20% XML / 15% XLSX) + Baseline válido sem datas invertidas (10%) + PredecessorLink (10%)
       - 30% Físico/Geoespacial (.kmz/.xlsx): Torres/Fundações extraídas (15%) + Georreferenciamento/extensão KMZ (15%)
       - 20% Contratual/Financeiro (.pdf/.xml): Tensão kV (6%) + CAPEX (7%) + Marco de Energização (7%)
       - 10% Consistência Multi-Fonte: Convergência de torres/extensão entre fontes (10%)
     """
     itens_faltantes: List[str] = []
+    fmt = formato_cronograma or ("XML" if tem_xml_valido else None)
+    tem_crono = fmt in ("XML", "XLSX")
 
-    # 1. Cronograma (40%)
-    p_xml = 20.0 if tem_xml_valido else 0.0
-    if not tem_xml_valido:
-        itens_faltantes.append("Exportar cronograma nativo do MS Project em Formato XML (*.xml) (+20%)")
+    # 1. Cronograma (40% para XML / 35% para XLSX)
+    if fmt == "XML":
+        p_xml = 20.0
+    elif fmt == "XLSX":
+        p_xml = 15.0
+        itens_faltantes.append("Opcional: exportar cronograma em MS Project XML (*.xml) para elevar pilar Cronograma de 35% para 40% (+5%)")
+    else:
+        p_xml = 0.0
+        itens_faltantes.append("Anexar cronograma do MS Project em Formato XML (*.xml) ou Excel (*.xlsx) (+20%)")
 
     folhas = [p for p in pacotes if not p.get("eh_resumo_eap")]
-    if tem_xml_valido and folhas:
+    if tem_crono and folhas:
         validas = sum(1 for p in folhas if p.get("tem_baseline_xml") and not p.get("data_invertida"))
         p_bl = round(10.0 * (validas / len(folhas)), 1)
         if p_bl < 10.0:
-            itens_faltantes.append(f"Gravar Baseline oficial e corrigir datas invertidas em todas as tarefas do XML (+{round(10.0 - p_bl, 1)}%)")
+            itens_faltantes.append(f"Gravar Baseline oficial e corrigir datas invertidas em todas as tarefas do cronograma (+{round(10.0 - p_bl, 1)}%)")
     else:
         p_bl = 0.0
-        if tem_xml_valido:
-            itens_faltantes.append("Incluir tarefas operacionais com Baseline no XML (+10%)")
+        if tem_crono:
+            itens_faltantes.append("Incluir tarefas operacionais com Baseline no cronograma (+10%)")
 
     total_links = int(auditoria_topo.get("total_vinculos_predecessor", 0))
-    p_links = 10.0 if (tem_xml_valido and total_links > 0) else 0.0
-    if tem_xml_valido and total_links == 0:
-        itens_faltantes.append("Vincular predecessoras (PredecessorLink) no cronograma MS Project (+10%)")
+    p_links = 10.0 if (tem_crono and total_links > 0) else 0.0
+    if tem_crono and total_links == 0:
+        itens_faltantes.append("Vincular predecessoras (PredecessorLink / Predecessoras) no cronograma (+10%)")
     score_crono = round(p_xml + p_bl + p_links, 1)
 
     # 2. Físico/Geoespacial (30%)
@@ -1111,6 +1409,7 @@ def analisar_pacote_multi_fonte_pre_voo(
         "qtd_gates_externos": 0,
     }
     tem_xml_valido = False
+    formato_cronograma: Optional[str] = None
     recebeu_mpp_binario = False
 
     estruturas_xlsx: List[Dict[str, Any]] = []
@@ -1125,7 +1424,7 @@ def analisar_pacote_multi_fonte_pre_voo(
             alertas.append({
                 "severidade": "BLOQUEIO",
                 "titulo": f"Arquivo binário .mpp não suportado diretamente ({fname})",
-                "detalhe": "Cronograma exige exportação nativa do MS Project em Formato XML (*.xml) (Arquivo > Salvar Como > XML)."
+                "detalhe": "Cronograma exige exportação do MS Project em Formato XML (*.xml) ou Excel (*.xlsx) (Arquivo > Salvar Como)."
             })
         elif ext == ".xml":
             pks, topo, als = _extrair_cronograma_xml(fbytes)
@@ -1134,16 +1433,31 @@ def analisar_pacote_multi_fonte_pre_voo(
             if pks:
                 pacotes = pks
                 tem_xml_valido = True
+                formato_cronograma = "XML"
                 if "XML" not in fontes_lidas:
                     fontes_lidas.append("XML")
         elif ext in (".xlsx", ".xls", ".csv"):
-            ests, meta, als = _extrair_lista_construcao(fbytes, fname)
-            if ests:
-                estruturas_xlsx = ests
-                meta_xlsx = meta
-                if "XLSX/CSV" not in fontes_lidas:
-                    fontes_lidas.append("XLSX/CSV")
-            alertas.extend(als)
+            tipo_planilha = detectar_tipo_planilha_xlsx(fbytes, fname)
+            if tipo_planilha == "CRONOGRAMA":
+                # Processa EXCLUSIVAMENTE como Cronograma EAP (nunca como Lista de Torres)
+                if not tem_xml_valido:
+                    pks, topo, als = extrair_cronograma_xlsx(fbytes, fname)
+                    alertas.extend(als)
+                    if pks:
+                        pacotes = pks
+                        auditoria_topo = topo
+                        formato_cronograma = "XLSX"
+                        if "XLSX-CRONO" not in fontes_lidas:
+                            fontes_lidas.append("XLSX-CRONO")
+            else:
+                # Processa EXCLUSIVAMENTE como Lista de Construção / Torres
+                ests, meta, als = _extrair_lista_construcao(fbytes, fname)
+                if ests:
+                    estruturas_xlsx = ests
+                    meta_xlsx = meta
+                    if "XLSX/CSV" not in fontes_lidas:
+                        fontes_lidas.append("XLSX/CSV")
+                alertas.extend(als)
         elif ext in (".kmz", ".kml"):
             kr = extrair_dados_kmz_kml(fbytes, fname)
             if kr["qtd_torres"] > 0 or kr["zonas_restricao"]:
@@ -1158,13 +1472,14 @@ def analisar_pacote_multi_fonte_pre_voo(
                 fontes_lidas.append("PDF")
             alertas.extend(pr.get("alertas", []))
 
-    # REGRA DE OURO: Zero tarefas inventadas se não houver MS Project .xml válido
-    cronograma_bloqueado = not tem_xml_valido
+    # REGRA DE OURO: Zero tarefas inventadas se não houver MS Project .xml OU Cronograma .xlsx válido
+    tem_cronograma_valido = formato_cronograma in ("XML", "XLSX")
+    cronograma_bloqueado = not tem_cronograma_valido
     if cronograma_bloqueado and not recebeu_mpp_binario:
         alertas.insert(0, {
             "severidade": "BLOQUEIO",
-            "titulo": "Cronograma MS Project (.xml) obrigatório ausente",
-            "detalhe": "Cronograma exige exportação nativa do MS Project em Formato XML (*.xml) (Arquivo > Salvar Como > XML)."
+            "titulo": "Cronograma MS Project (.xml ou .xlsx) obrigatório ausente",
+            "detalhe": "Cronograma exige exportação do MS Project em Formato XML (*.xml) ou Pasta de Trabalho do Excel (*.xlsx) (Arquivo > Salvar Como)."
         })
 
     # Consolidação de Estruturas Físicas (sem inventar 24 torres falsas)
@@ -1214,8 +1529,8 @@ def analisar_pacote_multi_fonte_pre_voo(
     datas_fim = [p["data_fim_planejada"] for p in pacotes if p.get("data_fim_planejada")]
     dt_ini_bl = min(datas_ini) if datas_ini else None
     dt_fim_bl = max(datas_fim) if datas_fim else None
-    if tem_xml_valido:
-        rastreabilidade["data_fim_bl"] = "XML"
+    if tem_cronograma_valido:
+        rastreabilidade["data_fim_bl"] = formato_cronograma or "XML"
 
     marco_100_nome = None
     marco_100_data = pdf_params.get("data_energizacao_contratual")
@@ -1252,7 +1567,7 @@ def analisar_pacote_multi_fonte_pre_voo(
         fundacoes_cons[f"{fk} (PDF)"] = fv
 
     maturidade = calcular_indice_maturidade_base(
-        tem_xml_valido=tem_xml_valido,
+        tem_xml_valido=tem_cronograma_valido,
         pacotes=pacotes,
         auditoria_topo=auditoria_topo,
         estruturas_xlsx=estruturas_xlsx,
@@ -1260,6 +1575,7 @@ def analisar_pacote_multi_fonte_pre_voo(
         pdf_params=pdf_params,
         pdf_quants=pdf_quants,
         marco_100_data=marco_100_data,
+        formato_cronograma=formato_cronograma,
     )
 
     return {
