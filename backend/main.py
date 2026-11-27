@@ -37,6 +37,7 @@ try:
         analisar_pacote_multi_fonte_pre_voo,
         construir_baseline_completa_projeto,
         gerar_projeto_sandbox_sintetico,
+        gerar_curva_s_dinamica_projeto,
     )
 except ImportError:
     from ingestion_engine import (
@@ -44,6 +45,7 @@ except ImportError:
         analisar_pacote_multi_fonte_pre_voo,
         construir_baseline_completa_projeto,
         gerar_projeto_sandbox_sintetico,
+        gerar_curva_s_dinamica_projeto,
     )
 
 DB_DIR = os.path.join(BASE_DIR, "database")
@@ -1516,11 +1518,21 @@ def obter_cockpit_gestor(db_ctx: Dict[str, Any] = Depends(get_db_context)):
     desvio_p80_pct = mc_resultado["percentis"]["P80"]["desvio_prazo_pct"]
     meta_planejada_pct = round(min(100.0, avanco_fisico_global_pct / max(0.50, spi_p80)), 2) if avanco_fisico_global_pct > 0 else round(desvio_p80_pct, 2)
 
-    curva_s_data = gerar_curva_s_eva(
-        pacotes_calculados=pacotes_calculados,
-        mc_resultado=mc_resultado,
-        avanco_global_pct=avanco_fisico_global_pct
-    )
+    if schema_ativo == "public":
+        curva_s_data = gerar_curva_s_eva(
+            pacotes_calculados=pacotes_calculados,
+            mc_resultado=mc_resultado,
+            avanco_global_pct=avanco_fisico_global_pct
+        )
+    else:
+        curva_s_data = gerar_curva_s_dinamica_projeto(
+            pacotes_calculados=pacotes_calculados,
+            mc_resultado=mc_resultado,
+            avanco_global_pct=avanco_fisico_global_pct,
+            data_inicio_bl=bl_data["resumo_executivo"].get("data_inicio_obra", "2024-01-01"),
+            data_fim_bl=bl_data["resumo_executivo"].get("data_termino_prevista", "2024-12-31"),
+            capex_total_brl=float(bl_data["resumo_executivo"].get("preco_contratual_epc_brl") or pv_total_brl or 1.0),
+        )
 
     # Quadro Resumo "Produtividade Baseline vs. Real por Disciplina" (para Aba 1 e Aba 2)
     tab_param = bl_data.get("tabela_produtividade_parametrica", [])

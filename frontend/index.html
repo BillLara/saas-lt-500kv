@@ -290,7 +290,7 @@
           <div class="text-2xl font-bold text-white mt-1" id="kpi-avanco-global">0,0%</div>
           <div class="text-[11px] text-slate-400 mt-1">Meta Período: <span id="kpi-meta-periodo" class="text-slate-200">0,0%</span></div>
         </div>
-        <div class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">Σ(EV) ÷ R$ 158,24M (EAP .mpp)</div>
+        <div id="kpi-sub-avanco" class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">Σ(EV) ÷ R$ 158,24M (EAP .mpp)</div>
       </div>
 
       <div class="glass rounded-xl p-4 flex flex-col justify-between">
@@ -305,7 +305,7 @@
           </div>
           <div class="text-[11px] text-slate-400 mt-1">Desvio P80: <span id="kpi-desvio-risco" class="font-semibold text-rose-400">0,0%</span></div>
         </div>
-        <div class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">03-CRO.mpp (391d) + MDE-00071</div>
+        <div id="kpi-sub-spi" class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">03-CRO.mpp (391d) + MDE-00071</div>
       </div>
 
       <div class="glass rounded-xl p-4 flex flex-col justify-between">
@@ -315,7 +315,7 @@
             <button onclick="abrirModalExplicacao('EV')" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-semibold">ⓘ Cálculo</button>
           </div>
           <div class="text-xl font-bold text-emerald-400 mt-1" id="kpi-ev">R$ 0,00 MM</div>
-          <div class="text-[11px] text-slate-400 mt-1">CAPEX Baseline: R$ 158,24 MM</div>
+          <div id="kpi-sub-capex" class="text-[11px] text-slate-400 mt-1">CAPEX Baseline: R$ 158,24 MM</div>
         </div>
         <div class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">EV = Σ(PV × %Torres) • EPC</div>
       </div>
@@ -356,7 +356,7 @@
           </div>
           <div class="text-[11px] text-slate-400 mt-1">30 Alagáveis • 14 Travessias</div>
         </div>
-        <div class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">MDE-00071 + LLI Notas 12.4/12.11</div>
+        <div id="kpi-sub-semaforo" class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">MDE-00071 + LLI Notas 12.4/12.11</div>
       </div>
     </section>
 
@@ -1294,7 +1294,12 @@
         activeBtn.classList.remove('border-transparent', 'text-slate-400', 'font-semibold');
       }
       if (tabId === 'tab-mapa' && mapInstance) {
-        setTimeout(() => mapInstance.invalidateSize(), 150);
+        setTimeout(() => {
+          mapInstance.invalidateSize();
+          if (window._lastMapBounds && window._lastMapBounds.isValid()) {
+            mapInstance.fitBounds(window._lastMapBounds, { padding: [36, 36], maxZoom: 14 });
+          }
+        }, 160);
       }
     }
 
@@ -1361,6 +1366,32 @@
       document.getElementById('kpi-vermelhos').textContent = `${k.alertas_vermelhos} Críticos`;
       document.getElementById('kpi-amarelos').textContent = `${k.alertas_amarelos} Alertas`;
       document.getElementById('count-op').textContent = cockpitData.ordens_producao.length;
+
+      // Subtítulos dinâmicos dos cards KPI (preserva valores originais do GNA quando slug == 'gna-lt-500kv')
+      const pa = cockpitData.projeto_ativo || {};
+      const res = cockpitData.resumo_executivo || {};
+      const isGna = (pa.project_slug || 'gna-lt-500kv') === 'gna-lt-500kv';
+      const capexMM = (Number(res.preco_contratual_epc_brl || k.pv_planejado_total_brl || 158241062) / 1e6).toFixed(2).replace('.', ',');
+      const subAv = document.getElementById('kpi-sub-avanco');
+      const subSpi = document.getElementById('kpi-sub-spi');
+      const subCapex = document.getElementById('kpi-sub-capex');
+      const subSem = document.getElementById('kpi-sub-semaforo');
+      if (isGna) {
+        if (subAv) subAv.textContent = 'Σ(EV) ÷ R$ 158,24M (EAP .mpp)';
+        if (subSpi) subSpi.textContent = '03-CRO.mpp (391d) + MDE-00071';
+        if (subCapex) subCapex.textContent = 'CAPEX Baseline: R$ 158,24 MM';
+        if (subSem) subSem.textContent = 'MDE-00071 + LLI Notas 12.4/12.11';
+      } else {
+        const codCtr = pa.codigo_contrato || res.codigo_contrato || pa.project_slug || 'PROJETO';
+        const durD = res.duracao_total_dias_corridos || 0;
+        const nTor = res.total_torres || (cockpitData.estruturas || []).length;
+        const nAlag = res.torres_area_alagavel || 0;
+        const nTrav = res.travessias_criticas || 0;
+        if (subAv) subAv.textContent = `Σ(EV) ÷ R$ ${capexMM}M (EAP ${codCtr})`;
+        if (subSpi) subSpi.textContent = `Cronograma ${codCtr} (${durD}d) • ${nTor} torres`;
+        if (subCapex) subCapex.textContent = `CAPEX Baseline: R$ ${capexMM} MM`;
+        if (subSem) subSem.textContent = `${nAlag} Alagáveis • ${nTrav} Travessias (${codCtr})`;
+      }
     }
 
     function renderizarCurvaS() {
@@ -1431,15 +1462,26 @@
           <text x="${padL - 10}" y="${y + 4}" text-anchor="end" fill="#94a3b8" font-size="11" font-family="monospace">${lbl}</text>`;
       }
 
-      // Eixo X Temporal Contínuo: ticks mensais de Out/22 a Set/23 + marcos exatos de Out/Nov
+      // Eixo X Temporal Contínuo Dinâmico (adapta-se automaticamente ao horizonte de qualquer projeto)
       let xLabels = '';
-      const ticksMensais = [
-        ['2022-10-01','Out/22'], ['2022-11-01','Nov/22'], ['2022-12-01','Dez/22'],
-        ['2023-01-01','Jan/23'], ['2023-02-01','Fev/23'], ['2023-03-01','Mar/23'],
-        ['2023-04-01','Abr/23'], ['2023-05-01','Mai/23'], ['2023-06-01','Jun/23'],
-        ['2023-07-01','Jul/23'], ['2023-08-01','Ago/23'], ['2023-09-01','Set/23'],
-        ['2023-10-01','Out/23']
-      ];
+      const nomesMesTick = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+      const dIniTick = new Date(tMin);
+      const dMaxTick = new Date(tMax);
+      const mesesTotalSpan = Math.max(1, (dMaxTick.getUTCFullYear() - dIniTick.getUTCFullYear()) * 12 + (dMaxTick.getUTCMonth() - dIniTick.getUTCMonth()));
+      const stepMeses = mesesTotalSpan > 26 ? 3 : (mesesTotalSpan > 16 ? 2 : 1);
+      const ticksMensais = [];
+      let cy = dIniTick.getUTCFullYear(), cm = dIniTick.getUTCMonth();
+      while (true) {
+        const dtTick = Date.UTC(cy, cm, 1);
+        if (dtTick > tMax) break;
+        if (dtTick >= tMin) {
+          const isoT = `${cy}-${String(cm + 1).padStart(2, '0')}-01`;
+          ticksMensais.push([isoT, `${nomesMesTick[cm]}/${String(cy).slice(2)}`]);
+        }
+        cm += stepMeses;
+        while (cm >= 12) { cm -= 12; cy += 1; }
+        if (ticksMensais.length > 24) break;
+      }
       ticksMensais.forEach(([iso, rot]) => {
         const x = xTime(iso);
         xLabels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1" />
@@ -1690,8 +1732,9 @@
       lineLayer.clearLayers();
       markersLayer.clearLayers();
 
-      const ests = cockpitData.estruturas || [];
+      const ests = (cockpitData.estruturas || []).filter(e => Number.isFinite(Number(e.latitude)) && Number.isFinite(Number(e.longitude)) && (Number(e.latitude) !== 0 || Number(e.longitude) !== 0));
       const torresCpmAlerta = new Set((cockpitData.monte_carlo.risco_caminho_critico_cpm || {}).torres_criticas_em_alerta || []);
+      const coordsBounds = [];
 
       for (let i = 0; i < ests.length - 1; i++) {
         const a = ests[i], b = ests[i + 1];
@@ -1702,30 +1745,39 @@
         } else if (lA === 'EM_ANDAMENTO' || lB === 'EM_ANDAMENTO' || lA === 'CONCLUIDO' || lB === 'CONCLUIDO') {
           corVao = '#f59e0b'; dashVao = '8, 5'; pesoVao = 3.5; statusTxt = 'Em Roldanas / Lançamento';
         }
-        const seg = L.polyline([[a.latitude, a.longitude], [b.latitude, b.longitude]], { color: corVao, weight: pesoVao, dashArray: dashVao });
+        const seg = L.polyline([[Number(a.latitude), Number(a.longitude)], [Number(b.latitude), Number(b.longitude)]], { color: corVao, weight: pesoVao, dashArray: dashVao });
         seg.bindTooltip(`Vão ${a.codigo_projeto} → ${b.codigo_projeto} (${a.vao_vante_m}m) • ${statusTxt}`, { sticky: true });
         seg.addTo(lineLayer);
       }
 
       ests.forEach(est => {
+        const lat = Number(est.latitude), lon = Number(est.longitude);
+        coordsBounds.push([lat, lon]);
         const emCpmAtraso = torresCpmAlerta.has(est.codigo_projeto);
         const cor = est.criticidade_ia === 'VERMELHO' ? '#f43f5e' : (est.criticidade_ia === 'AMARELO' ? '#f59e0b' : (est.status_fundacao === 'CONCLUIDO' ? '#10b981' : '#38bdf8'));
 
         // Destaque visual PREDITIVO v2.0: Anel tracejado nas torres pertencentes ao Caminho Crítico em atraso/alerta
         if (emCpmAtraso) {
-          L.circleMarker([est.latitude, est.longitude], {
+          L.circleMarker([lat, lon], {
             radius: 13, color: '#fb7185', weight: 2.5, dashArray: '4, 4', fillColor: '#f43f5e', fillOpacity: 0.14
           }).addTo(markersLayer);
         }
 
-        const m = L.circleMarker([est.latitude, est.longitude], {
+        const m = L.circleMarker([lat, lon], {
           radius: est.classificacao_mecanica === 'PORTICO' ? 8 : 6,
           fillColor: cor, color: est.area_alagavel ? '#22d3ee' : '#0f172a', weight: est.area_alagavel ? 2.5 : 1.5, fillOpacity: 0.92
         });
-        m.bindTooltip(`Torre ${est.codigo_projeto} (${est.tipo_estrutura})${emCpmAtraso ? ' • 🎯 CPM EM ATRASO' : ''}`);
+        m.bindTooltip(`Torre ${est.codigo_projeto} (${est.tipo_estrutura || est.modelo_estrutura || 'LT'})${emCpmAtraso ? ' • 🎯 CPM EM ATRASO' : ''}`);
         m.on('click', () => { torreSelecionada = est.codigo_projeto; renderizarDetalheTorre(est.codigo_projeto); });
         m.addTo(markersLayer);
       });
+
+      // fitBounds dinâmico: centraliza automaticamente no traçado KMZ de qualquer empreendimento
+      if (coordsBounds.length > 0) {
+        const bounds = L.latLngBounds(coordsBounds);
+        window._lastMapBounds = bounds;
+        mapInstance.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
+      }
     }
 
     function renderizarDetalheTorre(cod) {

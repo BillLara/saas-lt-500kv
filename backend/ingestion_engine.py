@@ -1619,3 +1619,202 @@ def analisar_pacote_multi_fonte_pre_voo(
         "pacotes_eap": pacotes,
         "estruturas": estruturas,
     }
+
+
+def gerar_curva_s_dinamica_projeto(
+    pacotes_calculados: List[Dict[str, Any]],
+    mc_resultado: Dict[str, Any],
+    avanco_global_pct: float,
+    data_inicio_bl: str,
+    data_fim_bl: str,
+    capex_total_brl: float,
+) -> Dict[str, Any]:
+    """
+    Construtor Dinâmico de Curva S (Multi-Projeto v2.2 — sem alterar monte_carlo.py):
+    Distribui o PV de cada pacote construtivo linearmente entre inicio_bl e fim_bl,
+    gerando progressão real de 0% até 100% no marco final BL do projeto ativo.
+    """
+    meses_pt = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+
+    def _to_date(s: Optional[str], fallback: datetime.date) -> datetime.date:
+        try:
+            return datetime.date.fromisoformat(str(s)[:10])
+        except Exception:
+            return fallback
+
+    folhas_all = [p for p in pacotes_calculados if not p.get("eh_resumo_eap") and p.get("data_inicio_planejada") and p.get("data_fim_planejada")]
+    hoje = datetime.date.today()
+    dt_ini_global = _to_date(data_inicio_bl, hoje)
+    dt_fim_global = _to_date(data_fim_bl, dt_ini_global + datetime.timedelta(days=300))
+    if folhas_all:
+        dt_ini_global = min([dt_ini_global] + [_to_date(p["data_inicio_planejada"], dt_ini_global) for p in folhas_all])
+        dt_fim_global = max([dt_fim_global] + [_to_date(p["data_fim_planejada"], dt_fim_global) for p in folhas_all])
+    if dt_fim_global <= dt_ini_global:
+        dt_fim_global = dt_ini_global + datetime.timedelta(days=180)
+
+    atraso_p50 = float(mc_resultado.get("percentis", {}).get("P50", {}).get("atraso_dias", 0.0))
+    atraso_p80 = float(mc_resultado.get("percentis", {}).get("P80", {}).get("atraso_dias", 0.0))
+    atraso_mit = float(mc_resultado.get("cenario_mitigado", {}).get("percentis", {}).get("P80", {}).get("atraso_dias", atraso_p80 * 0.72))
+
+    dt_p50 = dt_fim_global + datetime.timedelta(days=int(round(max(0.0, atraso_p50))))
+    dt_inerc = dt_fim_global + datetime.timedelta(days=int(round(max(0.0, atraso_p80))))
+    dt_mit = dt_fim_global + datetime.timedelta(days=int(round(max(0.0, atraso_mit))))
+    if dt_mit > dt_inerc:
+        dt_mit = dt_inerc
+
+    # Pontos mensais dinâmicos do início BL até o mês seguinte ao término inercial P80
+    dt_fim_eixo = max(dt_fim_global, dt_inerc) + datetime.timedelta(days=15)
+    marcos_mensais: List[Tuple[str, datetime.date]] = []
+    y, m = dt_ini_global.year, dt_ini_global.month
+    while True:
+        # Último dia do mês
+        nm_y, nm_m = (y + 1, 1) if m == 12 else (y, m + 1)
+        dt_m = datetime.date(nm_y, nm_m, 1) - datetime.timedelta(days=1)
+        marcos_mensais.append((f"{meses_pt[m - 1]}/{str(y)[2:]}", dt_m))
+        if dt_m >= dt_fim_eixo or len(marcos_mensais) >= 48:
+            break
+        y, m = nm_y, nm_m
+
+    # Data de corte coerente com o avanço atual do projeto
+    span_total_dias = max(1, (dt_fim_global - dt_ini_global).days)
+    if avanco_global_pct <= 0.01:
+        dt_corte = dt_ini_global
+    else:
+        dt_corte = dt_ini_global + datetime.timedelta(days=int(round(span_total_dias * min(0.95, avanco_global_pct / 100.0))))
+
+    idx_corte = 0
+    for i, (_, dm) in enumerate(marcos_mensais):
+        if dm <= dt_corte:
+            idx_corte = i
+
+    def _pv_linear_ate(lista_pkgs: List[Dict[str, Any]], dt_ref: datetime.date, desloc_dias: int = 0) -> float:
+        total = 0.0
+        for p in lista_pkgs:
+            pv = float(p.get("custo_planejado_pv_brl") or 0.0)
+            if pv <= 0:
+                continue
+            d1 = _to_date(p.get("data_inicio_planejada"), dt_ini_global) + datetime.timedelta(days=desloc_dias)
+            d2 = _to_date(p.get("data_fim_planejada"), dt_fim_global) + datetime.timedelta(days=desloc_dias)
+            if dt_ref <= d1:
+                continue
+            if dt_ref >= d2 or d2 <= d1:
+                total += pv
+            else:
+                frac = (dt_ref - d1).days / float((d2 - d1).days)
+                total += pv * max(0.0, min(1.0, frac))
+        return total
+
+    def _build_escopo(lista_pkgs: List[Dict[str, Any]]) -> Dict[str, Any]:
+        pv_tot = sum(float(p.get("custo_planejado_pv_brl") or 0.0) for p in lista_pkgs)
+        if pv_tot <= 0:
+            pv_tot = max(1.0, capex_total_brl)
+        ev_atual = sum(float(p.get("valor_agregado_ev_brl") or 0.0) for p in lista_pkgs)
+        av_pct = round((ev_atual / pv_tot) * 100.0, 2) if pv_tot > 0 else 0.0
+
+        bl_pct, bl_brl = [], []
+        real_pct, real_brl = [], []
+        p50_pct, p50_brl = [], []
+        p80_pct, p80_brl = [], []
+        mit_pct, mit_brl = [], []
+
+        for idx, (_, dm) in enumerate(marcos_mensais):
+            v_bl = _pv_linear_ate(lista_pkgs, dm, 0)
+            p_bl = round(min(100.0, (v_bl / pv_tot) * 100.0), 2)
+            bl_pct.append(p_bl)
+            bl_brl.append(round(v_bl, 2))
+
+            if idx <= idx_corte:
+                frac_r = (idx / max(1, idx_corte)) if idx_corte > 0 else 1.0
+                pr = round(av_pct * frac_r, 2)
+                real_pct.append(pr)
+                real_brl.append(round((pr / 100.0) * pv_tot, 2))
+                p50_pct.append(None); p50_brl.append(None)
+                p80_pct.append(None); p80_brl.append(None)
+                mit_pct.append(None); mit_brl.append(None)
+            else:
+                real_pct.append(None); real_brl.append(None)
+                for arr_p, arr_b, d_desl in (
+                    (p50_pct, p50_brl, int(round(max(0.0, atraso_p50)))),
+                    (p80_pct, p80_brl, int(round(max(0.0, atraso_p80)))),
+                    (mit_pct, mit_brl, int(round(max(0.0, atraso_mit)))),
+                ):
+                    vd = _pv_linear_ate(lista_pkgs, dm, d_desl)
+                    pd = round(max(av_pct, min(100.0, (vd / pv_tot) * 100.0)), 2)
+                    arr_p.append(pd)
+                    arr_b.append(round((pd / 100.0) * pv_tot, 2))
+
+        # Série contínua com passo ~15 dias (ou 30 dias para obras > 2 anos) de dt_ini_global até dt_fim_eixo
+        passo_dias = 21 if span_total_dias > 540 else 14
+        datas_bl = [dt_ini_global]
+        cur_d = dt_ini_global + datetime.timedelta(days=passo_dias)
+        while cur_d < dt_fim_global:
+            datas_bl.append(cur_d)
+            cur_d += datetime.timedelta(days=passo_dias)
+        datas_bl.append(dt_fim_global)
+
+        baseline_pts = []
+        for d_ref in datas_bl:
+            vb = _pv_linear_ate(lista_pkgs, d_ref, 0)
+            pb = 0.0 if d_ref == dt_ini_global else (100.0 if d_ref >= dt_fim_global else round(min(99.9, (vb / pv_tot) * 100.0), 2))
+            baseline_pts.append({"data": d_ref.isoformat(), "pct": pb, "brl": round((pb / 100.0) * pv_tot, 2)})
+
+        realizado_pts = [{"data": dt_ini_global.isoformat(), "pct": 0.0, "brl": 0.0}]
+        if dt_corte > dt_ini_global:
+            realizado_pts.append({"data": dt_corte.isoformat(), "pct": av_pct, "brl": round(ev_atual, 2)})
+
+        def _proj_pts(dt_alvo: datetime.date) -> List[Dict[str, Any]]:
+            pts = [{"data": dt_corte.isoformat(), "pct": av_pct, "brl": round(ev_atual, 2)}]
+            alvo_eff = max(dt_alvo, dt_corte + datetime.timedelta(days=7))
+            span_p = max(1, (alvo_eff - dt_corte).days)
+            d_c = dt_corte + datetime.timedelta(days=passo_dias)
+            while d_c < alvo_eff:
+                u = (d_c - dt_corte).days / float(span_p)
+                u_s = 1.0 - ((1.0 - u) ** 1.15)
+                pp = round(min(99.9, av_pct + (100.0 - av_pct) * u_s), 2)
+                pts.append({"data": d_c.isoformat(), "pct": pp, "brl": round((pp / 100.0) * pv_tot, 2)})
+                d_c += datetime.timedelta(days=passo_dias)
+            pts.append({"data": alvo_eff.isoformat(), "pct": 100.0, "brl": round(pv_tot, 2)})
+            return pts
+
+        plan_no_corte = round(min(100.0, (_pv_linear_ate(lista_pkgs, dt_corte, 0) / pv_tot) * 100.0), 2)
+        return {
+            "pv_total_brl": round(pv_tot, 2),
+            "ev_atual_brl": round(ev_atual, 2),
+            "avanco_atual_pct": av_pct,
+            "planejado_no_corte_pct": plan_no_corte,
+            "desvio_no_corte_pct": round(av_pct - plan_no_corte, 2),
+            "indice_mes_corte": idx_corte,
+            "rotulo_mes_corte": marcos_mensais[idx_corte][0] if marcos_mensais else "-",
+            "baseline_pct": bl_pct, "baseline_brl": bl_brl,
+            "realizado_pct": real_pct, "realizado_brl": real_brl,
+            "tendencia_p50_pct": p50_pct, "tendencia_p50_brl": p50_brl,
+            "tendencia_p80_pct": p80_pct, "tendencia_p80_brl": p80_brl,
+            "tendencia_mitigada_p80_pct": mit_pct, "tendencia_mitigada_p80_brl": mit_brl,
+            "curva_continua": {
+                "data_inicio_eixo": dt_ini_global.isoformat(),
+                "data_fim_eixo": dt_fim_eixo.isoformat(),
+                "data_corte": dt_corte.isoformat(),
+                "baseline_pts": baseline_pts,
+                "realizado_pts": realizado_pts,
+                "inercial_p80_pts": _proj_pts(dt_inerc),
+                "otimizada_p80_pts": _proj_pts(dt_mit),
+                "marcos_100pct": {
+                    "baseline": dt_fim_global.isoformat(),
+                    "mitigado_p80": dt_mit.isoformat(),
+                    "inercial_p80": dt_inerc.isoformat(),
+                },
+            },
+        }
+
+    escopos = {
+        "GLOBAL": _build_escopo(folhas_all),
+        "GLOBAL_CPM": _build_escopo([p for p in folhas_all if p.get("eh_critico_cpm")] or folhas_all),
+        "FUNDACAO": _build_escopo([p for p in folhas_all if p.get("etapa_macro") == "FUNDACAO"] or folhas_all),
+        "MONTAGEM": _build_escopo([p for p in folhas_all if p.get("etapa_macro") == "MONTAGEM"] or folhas_all),
+        "LANCAMENTO": _build_escopo([p for p in folhas_all if p.get("etapa_macro") == "LANCAMENTO"] or folhas_all),
+    }
+
+    return {
+        "rotulos_meses": [r for r, _ in marcos_mensais],
+        "escopos": escopos,
+    }
