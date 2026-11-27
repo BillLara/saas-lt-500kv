@@ -41,21 +41,212 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- TOP EXECUTIVE HEADER — PREDITIVO v2.0 -->
-  <header class="bg-slate-950/95 border-b border-slate-800 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50">
+  <!-- PORTAL DE ENTRADA MULTI-PROJETO (LOGIN MODAL v2.2) -->
+  <div id="modal-login-projeto" class="fixed inset-0 z-[10000] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass border border-cyan-500/45 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+      <div class="flex items-center gap-3 border-b border-slate-800 pb-4">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/30 to-emerald-500/20 border border-cyan-400/50 flex items-center justify-center text-cyan-300 font-black text-lg shadow-lg">
+          P2
+        </div>
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">PREDITIVO v2.2 • Multi-Projeto</span>
+          <h2 class="text-base font-extrabold text-white mt-1">Portal de Acesso Seletivo por Projeto</h2>
+        </div>
+      </div>
+
+      <form id="form-login-projeto" onsubmit="executarLoginProjeto(event)" class="space-y-4 text-xs">
+        <div>
+          <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1.5">Selecione o Empreendimento / Projeto</label>
+          <select id="login-select-projeto" required class="w-full bg-slate-900 border border-slate-700 focus:border-cyan-400 rounded-xl px-3 py-2.5 text-white font-semibold outline-none">
+            <option value="">Carregando catálogo de projetos...</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1.5">Senha de Acesso (Projeto ou Master)</label>
+          <div class="relative">
+            <input type="password" id="login-input-senha" required autocomplete="current-password" placeholder="Digite a senha do projeto..." class="w-full bg-slate-900 border border-slate-700 focus:border-cyan-400 rounded-xl pl-3 pr-10 py-2.5 text-white font-mono outline-none" />
+            <button type="button" data-toggle-pwd="login-input-senha" onclick="alternarVisibilidadeSenha('login-input-senha', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar ou ocultar senha" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-cyan-300 transition">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="login-erro-msg" class="hidden p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/50 text-rose-300 font-semibold"></div>
+
+        <button type="submit" id="btn-login-entrar" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-extrabold text-xs shadow-lg transition">
+          🔐 Entrar no Cockpit do Projeto
+        </button>
+
+        <button type="button" onclick="preencherAcessoDemoGNA()" class="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/40 font-bold text-xs transition">
+          ⚡ Preencher Acesso Demo (GNA)
+        </button>
+      </form>
+
+      <div class="pt-3 border-t border-slate-800 text-[10.5px] text-slate-400 leading-relaxed flex items-center justify-between">
+        <span>Isolamento físico por Schema PostgreSQL</span>
+        <span class="font-mono text-cyan-400">JWT HS256 • 12h</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL WIZARD MASTER: + NOVO PROJETO & CONFERÊNCIA PRÉ-VOO (v2.2 FASE 2) -->
+  <div id="modal-wizard-novo-projeto" class="hidden fixed inset-0 z-[10001] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass border border-emerald-500/45 rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-xs">
+      <div class="px-6 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Gestão de Portfólio Master • Provisionamento Isolado</span>
+          <h3 id="wiz-titulo-etapa" class="text-base font-extrabold text-white mt-1">Passo 1 de 2 — Identificação &amp; Carga Bruta de Arquivos</h3>
+        </div>
+        <button type="button" onclick="fecharWizardNovoProjeto()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-700 font-bold">✕ Fechar</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto flex-1 space-y-4">
+        <div id="wiz-msg-erro" class="hidden p-3 rounded-xl bg-rose-950/60 border border-rose-500/50 text-rose-300 font-semibold"></div>
+
+        <!-- PASSO 1: IDENTIFICAÇÃO & CARGA BRUTA -->
+        <div id="wiz-step-1" class="space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1">Nome do Empreendimento *</label>
+              <input type="text" id="wiz-nome" oninput="autoPreencherSlugWizard()" placeholder="Ex: LT 230 kV SE Vitória – SE Serra" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-semibold" />
+            </div>
+            <div>
+              <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1">Código do Contrato *</label>
+              <input type="text" id="wiz-contrato" placeholder="Ex: EPC-230KV-2026" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-cyan-300 font-mono font-bold" />
+            </div>
+            <div>
+              <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1">Slug do Projeto (gera schema proj_&lt;slug&gt;) *</label>
+              <input type="text" id="wiz-slug" placeholder="ex: lt-230kv-vitoria" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-emerald-300 font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1">Senha de Acesso da Obra *</label>
+              <div class="relative">
+                <input type="password" id="wiz-senha" placeholder="Mínimo 4 caracteres" class="w-full bg-slate-900 border border-slate-700 rounded-lg pl-3 pr-10 py-2 text-white font-mono" />
+                <button type="button" data-toggle-pwd="wiz-senha" onclick="alternarVisibilidadeSenha('wiz-senha', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar ou ocultar senha" class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-cyan-300 transition">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-800 space-y-2.5">
+            <!-- GUIA VISUAL DE 3 PASSOS: EXPORTAÇÃO XML OU XLSX NO MS PROJECT -->
+            <div class="p-3 rounded-xl bg-sky-950/35 border border-sky-500/40 space-y-1.5">
+              <div class="text-[10.5px] font-extrabold text-sky-300 uppercase">📘 Como exportar o cronograma do MS Project (.xml ou .xlsx — Zero Fallback Falso):</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[10.5px] text-slate-200">
+                <div class="p-2 rounded-lg bg-slate-950/75 border border-slate-800"><b class="text-sky-400">1.</b> Abra o cronograma <code>.mpp</code> no Microsoft Project</div>
+                <div class="p-2 rounded-lg bg-slate-950/75 border border-slate-800"><b class="text-sky-400">2.</b> Clique em <b>Arquivo › Salvar Como</b></div>
+                <div class="p-2 rounded-lg bg-slate-950/75 border border-slate-800"><b class="text-sky-400">3.</b> Escolha <b>Formato XML (*.xml)</b> ou <b>Excel (*.xlsx)</b> e anexe abaixo</div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-slate-950/85 border border-sky-500/45 space-y-2">
+              <label class="block text-sky-300 font-bold uppercase text-[10.5px]">
+                📦 Pacote Misto de Arquivos Brutos (.xml ou .xlsx Cronograma + .xlsx/.csv Torres + .kmz/.kml + .pdf) *
+              </label>
+              <input type="file" id="wiz-files-pacote" multiple accept=".xml,.mpp,.xlsx,.xls,.csv,.kmz,.kml,.pdf" onchange="atualizarListaArquivosWizard()" class="w-full text-slate-300 file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:bg-sky-500/20 file:text-sky-300 file:font-bold cursor-pointer" />
+              <p class="text-[10.5px] text-slate-400">
+                <b>Cronograma (.xml ou .xlsx do MS Project obrigatório)</b> + complementos físicos/contratuais: <b>Lista de Torres (.xlsx/.csv)</b>, <b>Traçado (.kmz/.kml)</b> e <b>Contrato/Memorial (.pdf)</b>. O motor diferencia automaticamente planilhas de Cronograma de planilhas de Torres.
+              </p>
+              <div id="wiz-files-preview" class="flex flex-wrap gap-1.5 pt-1"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+            <button type="button" id="btn-wiz-sandbox" onclick="gerarSandboxTesteRapido()" class="px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/50 font-bold transition">
+              🧪 Gerar Projeto Sandbox de Teste
+            </button>
+            <button type="button" id="btn-wiz-analisar" onclick="executarAnalisePreVoo()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-extrabold shadow-lg transition">
+              🔍 Analisar Arquivos (Pré-Voo) →
+            </button>
+          </div>
+        </div>
+
+        <!-- PASSO 2: CONFERÊNCIA PRÉ-VOO INTELIGENTE -->
+        <div id="wiz-step-2" class="hidden space-y-4">
+          <!-- KPI EM DESTAQUE: ÍNDICE DE MATURIDADE / CONFIABILIDADE DA BASE (0-100%) -->
+          <div id="wiz-prevoo-maturidade" class="p-4 rounded-xl border bg-slate-950/90 space-y-2"></div>
+          <div id="wiz-prevoo-fontes" class="flex flex-wrap items-center gap-2"></div>
+          <div id="wiz-prevoo-topologia" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="wiz-prevoo-kpis"></div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
+            <div>
+              <label class="block text-slate-400 text-[10px] uppercase font-bold mb-1">Início Baseline (Editável)</label>
+              <input type="date" id="wiz-edit-inicio" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-400 text-[10px] uppercase font-bold mb-1">Término BL / Marco 100%</label>
+              <input type="date" id="wiz-edit-fim" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-400 text-[10px] uppercase font-bold mb-1">CAPEX Contratual (R$)</label>
+              <input type="number" id="wiz-edit-capex" step="100000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-emerald-300 font-mono font-bold" />
+            </div>
+          </div>
+
+          <div id="wiz-prevoo-alertas" class="space-y-1.5"></div>
+
+          <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3 max-h-56 overflow-y-auto">
+            <div class="font-bold text-sky-300 uppercase text-[10px] mb-2">Prévia da EAP Extraída do XML — Classificação de Escopo EPC (Editável por Linha)</div>
+            <table class="w-full text-left text-[11px]">
+              <thead><tr class="text-slate-400 border-b border-slate-800"><th class="py-1">UID</th><th class="py-1">Pacote / Atividade</th><th class="py-1">Início BL</th><th class="py-1">Fim BL</th><th class="py-1">Folga</th><th class="py-1">Escopo EPC</th></tr></thead>
+              <tbody id="wiz-prevoo-eap-body" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+
+          <div id="wiz-step2-erro" class="hidden p-3 rounded-xl bg-rose-950/80 border-2 border-rose-500/70 text-rose-200 font-semibold text-xs leading-relaxed"></div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+            <button type="button" onclick="voltarPasso1Wizard()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold">
+              ← Voltar ao Passo 1
+            </button>
+            <button type="button" id="btn-wiz-confirmar" onclick="confirmarProvisionarNovoProjeto()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold shadow-lg transition">
+              ✅ Confirmar e Provisionar Schema Isolado
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP EXECUTIVE HEADER — PREDITIVO v2.2 -->
+  <header class="bg-slate-950/95 border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-50">
     <div class="flex items-center gap-3">
       <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/25 to-emerald-500/20 border border-cyan-400/50 flex items-center justify-center text-cyan-300 font-black text-base shadow-lg">
         P2
       </div>
       <div>
         <div class="flex flex-wrap items-center gap-2">
-          <h1 class="text-base font-extrabold tracking-tight text-white">PREDITIVO <span class="text-cyan-400">v2.1</span> — Sistema de Apoio à Decisão para Obras Lineares</h1>
+          <h1 class="text-base font-extrabold tracking-tight text-white">PREDITIVO <span class="text-cyan-400">v2.2</span> — Sistema de Apoio à Decisão para Obras Lineares</h1>
           <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" id="badge-baseline">Baseline V1 (ATIVA)</span>
           <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40" id="badge-modo-cpm">MODO NATIVO CPM</span>
         </div>
-        <p class="text-xs text-slate-400 mt-0.5">
-          LT 500 kV SE UTE GNA II – SE CAMPOS 2 • 37,464 km • 84 Torres + 2 Pórticos • EPC GNA × Alubar (R$ 158,24 MM) • <span class="text-cyan-400 font-mono">release: v2.1.0-preditivo</span>
-        </p>
+        <!-- CRACHÁ FIXO DO PROJETO ATIVO (VISÍVEL EM TODAS AS 7 ABAS) -->
+        <div class="flex flex-wrap items-center gap-2 mt-1 text-xs">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-900 border border-cyan-500/45 text-white font-bold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+            <span id="badge-projeto-nome">GNA — LT 500 kV (Base Demo &amp; Referência)</span>
+          </span>
+          <span id="badge-projeto-contrato" class="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-cyan-300 font-mono text-[11px] font-bold">DEMO-GNA-R0D</span>
+          <span id="badge-projeto-maturidade" title="Índice de Maturidade / Confiabilidade da Base (0–100%)" class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-mono text-[10.5px] font-bold">Mat. 96% 🟢</span>
+          <span id="badge-projeto-demo" class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/50 font-mono text-[10px] font-extrabold">[BASE DEMO]</span>
+          <!-- PAINEL MASTER (EXIBIDO APENAS PARA PERFIL ADMIN / MASTER) -->
+          <div id="master-controles-header" class="hidden inline-flex flex-wrap items-center gap-1.5 pl-1 border-l border-slate-700">
+            <span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-400/50 font-mono text-[10px] font-bold">MASTER</span>
+            <select id="master-select-troca-rapida" onchange="trocarProjetoRapidoMaster(this.value)" title="Troca rápida entre projetos provisionados" class="bg-slate-900 border border-purple-500/40 rounded-md px-2 py-0.5 text-purple-200 font-semibold text-[11px] max-w-[210px]"></select>
+            <button type="button" onclick="abrirWizardNovoProjeto()" class="px-2.5 py-0.5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] shadow transition">
+              + Novo Projeto
+            </button>
+            <button type="button" id="btn-master-remover-projeto" onclick="removerProjetoAtivoMaster()" class="hidden px-2 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-400/40 font-bold text-[10.5px] transition" title="Remover este projeto e executar DROP SCHEMA CASCADE">
+              🗑️ Excluir
+            </button>
+          </div>
+          <button type="button" onclick="sairOuTrocarProjeto()" class="px-2.5 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-400/40 font-bold text-[11px] transition">
+            ⇄ Trocar Projeto / Sair
+          </button>
+        </div>
       </div>
     </div>
 
@@ -111,7 +302,7 @@
           <div class="text-2xl font-bold text-white mt-1" id="kpi-avanco-global">0,0%</div>
           <div class="text-[11px] text-slate-400 mt-1">Meta Período: <span id="kpi-meta-periodo" class="text-slate-200">0,0%</span></div>
         </div>
-        <div class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">Σ(EV) ÷ R$ 158,24M (EAP .mpp)</div>
+        <div id="kpi-sub-avanco" class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">Σ(EV) ÷ R$ 158,24M (EAP .mpp)</div>
       </div>
 
       <div class="glass rounded-xl p-4 flex flex-col justify-between">
@@ -126,7 +317,7 @@
           </div>
           <div class="text-[11px] text-slate-400 mt-1">Desvio P80: <span id="kpi-desvio-risco" class="font-semibold text-rose-400">0,0%</span></div>
         </div>
-        <div class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">03-CRO.mpp (391d) + MDE-00071</div>
+        <div id="kpi-sub-spi" class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">03-CRO.mpp (391d) + MDE-00071</div>
       </div>
 
       <div class="glass rounded-xl p-4 flex flex-col justify-between">
@@ -136,7 +327,7 @@
             <button onclick="abrirModalExplicacao('EV')" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-semibold">ⓘ Cálculo</button>
           </div>
           <div class="text-xl font-bold text-emerald-400 mt-1" id="kpi-ev">R$ 0,00 MM</div>
-          <div class="text-[11px] text-slate-400 mt-1">CAPEX Baseline: R$ 158,24 MM</div>
+          <div id="kpi-sub-capex" class="text-[11px] text-slate-400 mt-1">CAPEX Baseline: R$ 158,24 MM</div>
         </div>
         <div class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">EV = Σ(PV × %Torres) • EPC</div>
       </div>
@@ -177,7 +368,7 @@
           </div>
           <div class="text-[11px] text-slate-400 mt-1">30 Alagáveis • 14 Travessias</div>
         </div>
-        <div class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">MDE-00071 + LLI Notas 12.4/12.11</div>
+        <div id="kpi-sub-semaforo" class="text-[10px] text-slate-500 mt-2 pt-1.5 border-t border-slate-800/80 font-mono truncate">MDE-00071 + LLI Notas 12.4/12.11</div>
       </div>
     </section>
 
@@ -190,7 +381,8 @@
         <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div>
             <div class="flex flex-wrap items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[11px] font-bold uppercase">Decisão Preditiva v2.1</span>
+              <span class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[11px] font-bold uppercase">Decisão Preditiva v2.2</span>
+              <span class="carimbo-projeto-ativo px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-mono text-[10.5px] font-bold">GNA — LT 500 kV • DEMO-GNA-R0D</span>
               <h2 class="font-bold text-base text-white">Curva S de Tendência &amp; Simulação de Mitigação — Inercial (Sem OP) × Otimizada (Com OPs)</h2>
               <button onclick="abrirModalExplicacao('CURVA_S_TENDENCIA')" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-300 text-xs font-bold transition">
                 ⓘ Cálculo da Tendência &amp; Fontes
@@ -442,6 +634,12 @@
         <!-- DETALHE DA TORRE SELECIONADA -->
         <div class="glass rounded-xl p-4 flex flex-col justify-between space-y-4">
           <div>
+            <div class="mb-3">
+              <label for="seletor-torre-mapa" class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1">Seletor Rápido de Estrutura / Torre</label>
+              <select id="seletor-torre-mapa" onchange="selecionarTorreNoMapa(this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:border-cyan-400 focus:outline-none">
+                <option value="">Carregando torres...</option>
+              </select>
+            </div>
             <div class="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <span class="text-xs uppercase tracking-wider text-cyan-400 font-semibold" id="det-lote">Selecione uma Torre</span>
@@ -502,8 +700,8 @@
       <div class="glass rounded-xl p-4">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h2 class="font-bold text-sm text-white">Linha de Balanço Linear — 84 Torres (0/1 a 37/2) + 2 Pórticos</h2>
-            <p class="text-xs text-slate-400">Frente 01: 0/1 → 18/1 (Norte-Sul) | Frente 02: 37/2 → 19/1 (Sul-Norte) • Bordas vermelhas tracejadas indicam alerta no Caminho Crítico CPM.</p>
+            <h2 id="lb-titulo" class="font-bold text-sm text-white">Linha de Balanço Linear — 84 Torres (0/1 a 37/2) + 2 Pórticos</h2>
+            <p id="lb-subtitulo" class="text-xs text-slate-400">Frente 01: 0/1 → 18/1 (Norte-Sul) | Frente 02: 37/2 → 19/1 (Sul-Norte) • Bordas vermelhas tracejadas indicam alerta no Caminho Crítico CPM.</p>
           </div>
           <div class="flex gap-3 text-xs">
             <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Concluído</span>
@@ -685,7 +883,10 @@
           <div class="glass rounded-xl p-5 space-y-3 border border-purple-500/30">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="font-bold text-sm text-white">Comparativo Temporal Contínuo — Baseline × Tendência Inercial Real × Cenário What-If</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="font-bold text-sm text-white">Comparativo Temporal Contínuo — Baseline × Tendência Inercial Real × Cenário What-If</h3>
+                  <span class="carimbo-projeto-ativo px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-mono text-[10px] font-bold">GNA — LT 500 kV • DEMO-GNA-R0D</span>
+                </div>
                 <p class="text-[11px] text-slate-400">Eixo X em datas reais de calendário. A curva <b class="text-amber-300">Roxo/Dourado</b> mostra o deslocamento exato do marco de 100% no cenário simulado.</p>
               </div>
               <div class="flex flex-wrap items-center gap-3 text-[11px]">
@@ -825,7 +1026,10 @@
       <div class="glass rounded-xl p-5 space-y-4 border border-sky-500/35">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
           <div>
-            <span class="text-xs font-bold text-sky-400 uppercase">Cronograma EAP Construtiva (32 Pacotes .mpp) • Comparativo Baseline × Real × Tendência</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold text-sky-400 uppercase">Cronograma EAP Construtiva (32 Pacotes .mpp) • Comparativo Baseline × Real × Tendência</span>
+              <span class="carimbo-projeto-ativo px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-mono text-[10px] font-bold">GNA — LT 500 kV • DEMO-GNA-R0D</span>
+            </div>
             <h2 class="text-lg font-bold text-white">📊 EAP &amp; Gantt Executivo Comparativo</h2>
           </div>
 
@@ -1011,7 +1215,7 @@
             <h2 class="text-lg font-bold text-white">📋 Log Auditável de Fiscalização — Conformidade GPS, Checklist &amp; Homologação</h2>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <a href="/api/campo/log-csv" class="px-3.5 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-xs transition">
+            <a id="link-exportar-csv-log" href="/api/campo/log-csv" class="px-3.5 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-xs transition">
               📥 Exportar Log CSV (Excel)
             </a>
             <a href="/fiscal" target="_blank" class="px-3 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition">
@@ -1107,8 +1311,18 @@
         activeBtn.classList.add('border-cyan-400', 'text-cyan-300', 'font-bold');
         activeBtn.classList.remove('border-transparent', 'text-slate-400', 'font-semibold');
       }
-      if (tabId === 'tab-mapa' && mapInstance) {
-        setTimeout(() => mapInstance.invalidateSize(), 150);
+      if (tabId === 'tab-mapa') {
+        if (!mapInstance && cockpitData) {
+          renderizarMapa();
+        }
+        if (mapInstance) {
+          setTimeout(() => {
+            mapInstance.invalidateSize(true);
+            if (window._lastMapBounds && window._lastMapBounds.isValid()) {
+              mapInstance.fitBounds(window._lastMapBounds, { padding: [40, 40], maxZoom: 13 });
+            }
+          }, 120);
+        }
       }
     }
 
@@ -1129,18 +1343,31 @@
     async function carregarCockpit() {
       const res = await fetch('/api/cockpit');
       cockpitData = await res.json();
-      renderizarKPIs();
-      renderizarCurvaS();
-      renderizarProdBaselineVsReal();
-      renderizarOrdemBatalhaEParametrica();
-      renderizarTabelaPacotes();
-      renderizarMapa();
-      renderizarLinhaBalanco();
-      renderizarDetalheTorre(torreSelecionada);
-      renderizarOrdens();
-      renderizarMonteCarloVaR();
-      renderizarAuditoriaGovernanca();
-      renderizarEapEGanttGov();
+      const ests = cockpitData.estruturas || [];
+      if (ests.length > 0 && !ests.some(e => e.codigo_projeto === torreSelecionada)) {
+        torreSelecionada = ests[0].codigo_projeto;
+      }
+      const steps = [
+        ['renderizarKPIs', renderizarKPIs],
+        ['renderizarCurvaS', renderizarCurvaS],
+        ['renderizarProdBaselineVsReal', renderizarProdBaselineVsReal],
+        ['renderizarOrdemBatalhaEParametrica', renderizarOrdemBatalhaEParametrica],
+        ['renderizarTabelaPacotes', renderizarTabelaPacotes],
+        ['renderizarMapa', renderizarMapa],
+        ['renderizarLinhaBalanco', renderizarLinhaBalanco],
+        ['renderizarDetalheTorre', () => renderizarDetalheTorre(torreSelecionada)],
+        ['renderizarOrdens', renderizarOrdens],
+        ['renderizarMonteCarloVaR', renderizarMonteCarloVaR],
+        ['renderizarAuditoriaGovernanca', renderizarAuditoriaGovernanca],
+        ['renderizarEapEGanttGov', renderizarEapEGanttGov],
+      ];
+      for (const [nome, fn] of steps) {
+        try {
+          fn();
+        } catch (err) {
+          console.error(`[Cockpit] Falha isolada em ${nome}:`, err);
+        }
+      }
     }
 
     function renderizarKPIs() {
@@ -1175,6 +1402,32 @@
       document.getElementById('kpi-vermelhos').textContent = `${k.alertas_vermelhos} Críticos`;
       document.getElementById('kpi-amarelos').textContent = `${k.alertas_amarelos} Alertas`;
       document.getElementById('count-op').textContent = cockpitData.ordens_producao.length;
+
+      // Subtítulos dinâmicos dos cards KPI (preserva valores originais do GNA quando slug == 'gna-lt-500kv')
+      const pa = cockpitData.projeto_ativo || {};
+      const res = cockpitData.resumo_executivo || {};
+      const isGna = (pa.project_slug || 'gna-lt-500kv') === 'gna-lt-500kv';
+      const capexMM = (Number(res.preco_contratual_epc_brl || k.pv_planejado_total_brl || 158241062) / 1e6).toFixed(2).replace('.', ',');
+      const subAv = document.getElementById('kpi-sub-avanco');
+      const subSpi = document.getElementById('kpi-sub-spi');
+      const subCapex = document.getElementById('kpi-sub-capex');
+      const subSem = document.getElementById('kpi-sub-semaforo');
+      if (isGna) {
+        if (subAv) subAv.textContent = 'Σ(EV) ÷ R$ 158,24M (EAP .mpp)';
+        if (subSpi) subSpi.textContent = '03-CRO.mpp (391d) + MDE-00071';
+        if (subCapex) subCapex.textContent = 'CAPEX Baseline: R$ 158,24 MM';
+        if (subSem) subSem.textContent = 'MDE-00071 + LLI Notas 12.4/12.11';
+      } else {
+        const codCtr = pa.codigo_contrato || res.codigo_contrato || pa.project_slug || 'PROJETO';
+        const durD = res.duracao_total_dias_corridos || 0;
+        const nTor = res.total_torres || (cockpitData.estruturas || []).length;
+        const nAlag = res.torres_area_alagavel || 0;
+        const nTrav = res.travessias_criticas || 0;
+        if (subAv) subAv.textContent = `Σ(EV) ÷ R$ ${capexMM}M (EAP ${codCtr})`;
+        if (subSpi) subSpi.textContent = `Cronograma ${codCtr} (${durD}d) • ${nTor} torres`;
+        if (subCapex) subCapex.textContent = `CAPEX Baseline: R$ ${capexMM} MM`;
+        if (subSem) subSem.textContent = `${nAlag} Alagáveis • ${nTrav} Travessias (${codCtr})`;
+      }
     }
 
     function renderizarCurvaS() {
@@ -1245,26 +1498,45 @@
           <text x="${padL - 10}" y="${y + 4}" text-anchor="end" fill="#94a3b8" font-size="11" font-family="monospace">${lbl}</text>`;
       }
 
-      // Eixo X Temporal Contínuo: ticks mensais de Out/22 a Set/23 + marcos exatos de Out/Nov
+      // Eixo X Temporal Contínuo Dinâmico (adapta-se automaticamente ao horizonte de qualquer projeto)
       let xLabels = '';
-      const ticksMensais = [
-        ['2022-10-01','Out/22'], ['2022-11-01','Nov/22'], ['2022-12-01','Dez/22'],
-        ['2023-01-01','Jan/23'], ['2023-02-01','Fev/23'], ['2023-03-01','Mar/23'],
-        ['2023-04-01','Abr/23'], ['2023-05-01','Mai/23'], ['2023-06-01','Jun/23'],
-        ['2023-07-01','Jul/23'], ['2023-08-01','Ago/23'], ['2023-09-01','Set/23'],
-        ['2023-10-01','Out/23']
-      ];
+      const nomesMesTick = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+      const dIniTick = new Date(tMin);
+      const dMaxTick = new Date(tMax);
+      const mesesTotalSpan = Math.max(1, (dMaxTick.getUTCFullYear() - dIniTick.getUTCFullYear()) * 12 + (dMaxTick.getUTCMonth() - dIniTick.getUTCMonth()));
+      const stepMeses = mesesTotalSpan > 26 ? 3 : (mesesTotalSpan > 16 ? 2 : 1);
+      const ticksMensais = [];
+      let cy = dIniTick.getUTCFullYear(), cm = dIniTick.getUTCMonth();
+      while (true) {
+        const dtTick = Date.UTC(cy, cm, 1);
+        if (dtTick > tMax) break;
+        if (dtTick >= tMin) {
+          const isoT = `${cy}-${String(cm + 1).padStart(2, '0')}-01`;
+          ticksMensais.push([isoT, `${nomesMesTick[cm]}/${String(cy).slice(2)}`]);
+        }
+        cm += stepMeses;
+        while (cm >= 12) { cm -= 12; cy += 1; }
+        if (ticksMensais.length > 24) break;
+      }
+      const clampX = (x, margin = 45) => Math.max(padL + margin, Math.min(W - padR - margin, x));
+      const smartAnchor = (x) => (x <= padL + 58 ? 'start' : (x >= W - padR - 58 ? 'end' : 'middle'));
+
       ticksMensais.forEach(([iso, rot]) => {
         const x = xTime(iso);
+        const xTxt = Math.max(padL + 18, Math.min(W - padR - 18, x));
+        const anc = x <= padL + 22 ? 'start' : (x >= W - padR - 22 ? 'end' : 'middle');
         xLabels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1" />
-          <text x="${x.toFixed(1)}" y="${padT + plotH + 18}" text-anchor="middle" fill="#64748b" font-size="10">${rot}</text>`;
+          <text x="${xTxt.toFixed(1)}" y="${padT + plotH + 18}" text-anchor="${anc}" fill="#64748b" font-size="10">${rot}</text>`;
       });
 
-      // Linha vertical do Ponto de Corte Atual
+      // Linha vertical do Ponto de Corte Atual (com clamping horizontal para evitar corte nas bordas)
       const xCorte = xTime(cc.data_corte);
+      const corteBoxW = 108;
+      const corteRectX = Math.max(padL + 2, Math.min(W - padR - corteBoxW - 2, xCorte - corteBoxW / 2));
+      const corteTxtX = corteRectX + corteBoxW / 2;
       xLabels += `<line x1="${xCorte.toFixed(1)}" y1="${padT}" x2="${xCorte.toFixed(1)}" y2="${padT + plotH}" stroke="#10b981" stroke-width="1.5" stroke-dasharray="5,3" />
-        <rect x="${(xCorte - 52).toFixed(1)}" y="${padT - 22}" width="104" height="17" rx="4" fill="#064e3b" stroke="#10b981" stroke-width="1" />
-        <text x="${xCorte.toFixed(1)}" y="${padT - 10}" text-anchor="middle" fill="#6ee7b7" font-size="10" font-weight="bold">Corte: ${fmtDataCurta(cc.data_corte)}</text>`;
+        <rect x="${corteRectX.toFixed(1)}" y="${padT - 22}" width="${corteBoxW}" height="17" rx="4" fill="#064e3b" stroke="#10b981" stroke-width="1" />
+        <text x="${corteTxtX.toFixed(1)}" y="${padT - 10}" text-anchor="middle" fill="#6ee7b7" font-size="10" font-weight="bold">Corte: ${fmtDataCurta(cc.data_corte)}</text>`;
 
       // Séries contínuas (cada uma terminando exatamente em 100% na sua respectiva data)
       const ptsBl = cc.baseline_pts.map(p => `${xTime(p.data).toFixed(1)},${yPos(getVal(p)).toFixed(1)}`).join(' ');
@@ -1280,12 +1552,24 @@
         polyGanho = `<polygon points="${ida} ${volta}" fill="rgba(34, 211, 238, 0.16)" />`;
       }
 
-      // Marcos exatos de chegada em 100% com linhas de projeção verticais até o eixo X (sem sobreposição!)
+      // Marcos exatos de chegada em 100% com linhas de projeção verticais + clamping de rótulos
       const mBl = cc.marcos_100pct.baseline;
       const mMit = cc.marcos_100pct.mitigado_p80;
       const mIn = cc.marcos_100pct.inercial_p80;
       const xBl100 = xTime(mBl), xMit100 = xTime(mMit), xIn100 = xTime(mIn);
       const y100 = yPos(maxVal);
+
+      const xBlLbl = clampX(xBl100, 45), ancBl = smartAnchor(xBl100);
+      const xMitLbl = clampX(xMit100, 45), ancMit = smartAnchor(xMit100);
+      const xInLbl = Math.max(padL + 45, Math.min(W - padR - 4, xIn100));
+      const ancIn = xIn100 >= W - padR - 72 ? 'end' : (xIn100 <= padL + 58 ? 'start' : 'middle');
+      const yBlTop = y100 - 12;
+      const yMitTop = y100 - 25;
+      const yInTop = Math.abs(xInLbl - xBlLbl) < 90 ? (y100 - 38) : (y100 - 12);
+
+      const xBlBot = clampX(xBl100, 32), ancBlBot = smartAnchor(xBl100);
+      const xMitBot = clampX(xMit100, 32), ancMitBot = smartAnchor(xMit100);
+      const xInBot = clampX(xIn100, 32), ancInBot = smartAnchor(xIn100);
 
       const marcos100Svg = `
         <line x1="${xBl100.toFixed(1)}" y1="${y100.toFixed(1)}" x2="${xBl100.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3,3" opacity="0.8" />
@@ -1296,14 +1580,14 @@
         <circle cx="${xMit100.toFixed(1)}" cy="${y100.toFixed(1)}" r="5.5" fill="#22d3ee" stroke="#020617" stroke-width="2"><title>Com Mitigação P80 (100%): ${fmtDataCurta(mMit)}</title></circle>
         <circle cx="${xIn100.toFixed(1)}" cy="${y100.toFixed(1)}" r="5.5" fill="#fb7185" stroke="#020617" stroke-width="2"><title>Sem Mitigação P80 (100%): ${fmtDataCurta(mIn)}</title></circle>
 
-        <!-- Rótulos escalonados no topo (100%) e no eixo X -->
-        <text x="${(xBl100 - 4).toFixed(1)}" y="${(y100 - 14).toFixed(1)}" text-anchor="end" fill="#38bdf8" font-size="10" font-weight="bold" font-family="monospace">BL: ${fmtDataCurta(mBl)}</text>
-        <text x="${xMit100.toFixed(1)}" y="${(y100 - 27).toFixed(1)}" text-anchor="middle" fill="#22d3ee" font-size="10" font-weight="bold" font-family="monospace">Mit: ${fmtDataCurta(mMit)}</text>
-        <text x="${(xIn100 + 4).toFixed(1)}" y="${(y100 - 14).toFixed(1)}" text-anchor="start" fill="#fb7185" font-size="10" font-weight="bold" font-family="monospace">Inerc: ${fmtDataCurta(mIn)}</text>
+        <!-- Rótulos escalonados e clamped no topo (100%) e no eixo X -->
+        <text x="${xBlLbl.toFixed(1)}" y="${yBlTop.toFixed(1)}" text-anchor="${ancBl}" fill="#38bdf8" font-size="10" font-weight="bold" font-family="monospace">BL: ${fmtDataCurta(mBl)}</text>
+        <text x="${xMitLbl.toFixed(1)}" y="${yMitTop.toFixed(1)}" text-anchor="${ancMit}" fill="#22d3ee" font-size="10" font-weight="bold" font-family="monospace">Mit: ${fmtDataCurta(mMit)}</text>
+        <text x="${xInLbl.toFixed(1)}" y="${yInTop.toFixed(1)}" text-anchor="${ancIn}" fill="#fb7185" font-size="10" font-weight="bold" font-family="monospace">Inerc: ${fmtDataCurta(mIn)}</text>
 
-        <text x="${xBl100.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mBl).slice(0,6)}</text>
-        <text x="${xMit100.toFixed(1)}" y="${padT + plotH + 46}" text-anchor="middle" fill="#22d3ee" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mMit).slice(0,6)}</text>
-        <text x="${xIn100.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="middle" fill="#fb7185" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mIn).slice(0,6)}</text>
+        <text x="${xBlBot.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="${ancBlBot}" fill="#38bdf8" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mBl).slice(0,6)}</text>
+        <text x="${xMitBot.toFixed(1)}" y="${padT + plotH + 46}" text-anchor="${ancMitBot}" fill="#22d3ee" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mMit).slice(0,6)}</text>
+        <text x="${xInBot.toFixed(1)}" y="${padT + plotH + 34}" text-anchor="${ancInBot}" fill="#fb7185" font-size="9.5" font-weight="bold" font-family="monospace">${fmtDataCurta(mIn).slice(0,6)}</text>
       `;
 
       // Pontos interativos com tooltip ao passar o mouse (amostrados nos pontos contínuos)
@@ -1388,20 +1672,32 @@
     }
 
     function renderizarOrdemBatalhaEParametrica() {
-      const ob = cockpitData.ordem_batalha_vigente;
-      document.getElementById('ob-titulo').textContent = `${ob.codigo_ordem} — ${ob.titulo}`;
-      document.getElementById('ob-justificativa').textContent = ob.justificativa_limiar_ia;
+      const ob = cockpitData.ordem_batalha_vigente || {};
+      document.getElementById('ob-titulo').textContent = `${ob.codigo_ordem || 'OB-001'} — ${ob.titulo || 'Ordem de Batalha'}`;
+      document.getElementById('ob-justificativa').textContent = ob.justificativa_limiar_ia || '';
 
-      document.getElementById('ob-frentes').innerHTML = ob.frentes_trabalho.map(f => `
+      const frentes = Array.isArray(ob.frentes_trabalho) ? ob.frentes_trabalho : [];
+      document.getElementById('ob-frentes').innerHTML = frentes.map(f => `
         <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5 text-xs">
-          <div class="text-cyan-400 font-bold uppercase">${f.sentido_avanco}</div>
-          <div class="text-sm font-bold text-white">${f.nome}</div>
-          <div class="text-slate-300"><b>Intervalo:</b> ${f.torre_inicial} até ${f.torre_final} (${f.total_torres} torres)</div>
-          <div class="text-slate-300"><b>Composição:</b> ${f.composicao_estruturas}</div>
-          <div class="text-amber-300 pt-1"><b>Foco Tático:</b> ${f.foco_critico}</div>
+          <div class="text-cyan-400 font-bold uppercase">${f.sentido_avanco || 'Frente'}</div>
+          <div class="text-sm font-bold text-white">${f.nome || 'Frente de Obra'}</div>
+          <div class="text-slate-300"><b>Intervalo:</b> ${f.torre_inicial ? `${f.torre_inicial} até ${f.torre_final} (${f.total_torres || '-'} torres)` : (f.trecho || '—')}</div>
+          <div class="text-slate-300"><b>Composição:</b> ${f.composicao_estruturas || f.equipes || '—'}</div>
+          <div class="text-amber-300 pt-1"><b>Foco Tático:</b> ${f.foco_critico || 'Execução sequencial conforme cronograma.'}</div>
         </div>`).join('');
 
-      document.getElementById('ob-recursos').innerHTML = ob.dimensionamento_recursos.map(r => `
+      let recursos = [];
+      if (Array.isArray(ob.dimensionamento_recursos)) {
+        recursos = ob.dimensionamento_recursos;
+      } else if (ob.dimensionamento_recursos && typeof ob.dimensionamento_recursos === 'object') {
+        recursos = Object.entries(ob.dimensionamento_recursos).map(([k, v]) => ({
+          disciplina: k.replace(/_/g, ' ').toUpperCase(),
+          meta_produtividade: 'Conforme Baseline',
+          equipes_alocadas: `${v} equipe(s)`,
+          equipamentos_criticos: 'Equipamentos padrão da disciplina',
+        }));
+      }
+      document.getElementById('ob-recursos').innerHTML = recursos.map(r => `
         <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5 text-xs">
           <div class="font-bold text-emerald-400">${r.disciplina}</div>
           <div class="text-slate-300"><b>Meta:</b> ${r.meta_produtividade}</div>
@@ -1412,22 +1708,24 @@
       const tbody = document.getElementById('tabela-prod-parametrica-body');
       const rows = cockpitData.tabela_produtividade_parametrica || [];
       tbody.innerHTML = rows.map(r => {
-        const badge = r.classificacao_cpm === 'CRITICO'
+        const cpmCls = r.classificacao_cpm || 'CRITICO';
+        const folgaD = r.folga_total_dias ?? 0;
+        const badge = cpmCls === 'CRITICO'
           ? '<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold">CRÍTICO (0d)</span>'
-          : (r.classificacao_cpm === 'QUASE_CRITICO'
-            ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">QUASE-CRÍTICO (${r.folga_total_dias}d)</span>`
-            : `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">ABSORVÍVEL (${r.folga_total_dias}d)</span>`);
-        const extra = r.meta_ton_dia ? `${r.meta_ton_dia} ton/dia` : (r.meta_km_dia ? `${r.meta_km_dia} km/dia` : '—');
+          : (cpmCls === 'QUASE_CRITICO'
+            ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">QUASE-CRÍTICO (${folgaD}d)</span>`
+            : `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">ABSORVÍVEL (${folgaD}d)</span>`);
+        const extra = r.meta_ton_dia ? `${r.meta_ton_dia} ton/dia` : (r.meta_km_dia ? `${r.meta_km_dia} km/dia` : (r.meta_fisica || '—'));
         return `
           <tr class="hover:bg-slate-800/40">
             <td class="py-2.5 px-3 font-bold text-white">${r.disciplina}</td>
-            <td class="py-2.5 px-3 font-mono text-slate-300">UID ${r.uid_mpp} — ${r.pacote_referencia_mpp}</td>
+            <td class="py-2.5 px-3 font-mono text-slate-300">${r.uid_mpp ? `UID ${r.uid_mpp} — ` : ''}${r.pacote_referencia_mpp || r.disciplina}</td>
             <td class="py-2.5 px-3">${badge}</td>
-            <td class="py-2.5 px-3 text-slate-300">${r.escopo_quantitativo}</td>
-            <td class="py-2.5 px-3 font-mono text-slate-300">${r.duracao_baseline_dias}d</td>
-            <td class="py-2.5 px-3 font-mono font-bold text-cyan-300">${r.meta_torres_dia} t/dia (${r.meta_torres_semana} t/sem)</td>
+            <td class="py-2.5 px-3 text-slate-300">${r.escopo_quantitativo || r.escopo || '—'}</td>
+            <td class="py-2.5 px-3 font-mono text-slate-300">${r.duracao_baseline_dias || r.duracao_dias || 0}d</td>
+            <td class="py-2.5 px-3 font-mono font-bold text-cyan-300">${r.meta_torres_dia || 0} t/dia (${r.meta_torres_semana || 0} t/sem)</td>
             <td class="py-2.5 px-3 font-mono font-bold text-amber-300">${extra}</td>
-            <td class="py-2.5 px-3 text-slate-300">${r.descricao_equipes} <span class="text-emerald-300 font-mono block">${r.meta_por_equipe_semana} t/sem por equipe</span></td>
+            <td class="py-2.5 px-3 text-slate-300">${r.descricao_equipes || r.equipes || '—'} ${r.meta_por_equipe_semana ? `<span class="text-emerald-300 font-mono block">${r.meta_por_equipe_semana} t/sem por equipe</span>` : ''}</td>
           </tr>`;
       }).join('');
     }
@@ -1504,8 +1802,9 @@
       lineLayer.clearLayers();
       markersLayer.clearLayers();
 
-      const ests = cockpitData.estruturas || [];
+      const ests = (cockpitData.estruturas || []).filter(e => Number.isFinite(Number(e.latitude)) && Number.isFinite(Number(e.longitude)) && (Number(e.latitude) !== 0 || Number(e.longitude) !== 0));
       const torresCpmAlerta = new Set((cockpitData.monte_carlo.risco_caminho_critico_cpm || {}).torres_criticas_em_alerta || []);
+      const coordsBounds = [];
 
       for (let i = 0; i < ests.length - 1; i++) {
         const a = ests[i], b = ests[i + 1];
@@ -1516,37 +1815,74 @@
         } else if (lA === 'EM_ANDAMENTO' || lB === 'EM_ANDAMENTO' || lA === 'CONCLUIDO' || lB === 'CONCLUIDO') {
           corVao = '#f59e0b'; dashVao = '8, 5'; pesoVao = 3.5; statusTxt = 'Em Roldanas / Lançamento';
         }
-        const seg = L.polyline([[a.latitude, a.longitude], [b.latitude, b.longitude]], { color: corVao, weight: pesoVao, dashArray: dashVao });
+        const seg = L.polyline([[Number(a.latitude), Number(a.longitude)], [Number(b.latitude), Number(b.longitude)]], { color: corVao, weight: pesoVao, dashArray: dashVao });
         seg.bindTooltip(`Vão ${a.codigo_projeto} → ${b.codigo_projeto} (${a.vao_vante_m}m) • ${statusTxt}`, { sticky: true });
         seg.addTo(lineLayer);
       }
 
       ests.forEach(est => {
+        const lat = Number(est.latitude), lon = Number(est.longitude);
+        coordsBounds.push([lat, lon]);
         const emCpmAtraso = torresCpmAlerta.has(est.codigo_projeto);
         const cor = est.criticidade_ia === 'VERMELHO' ? '#f43f5e' : (est.criticidade_ia === 'AMARELO' ? '#f59e0b' : (est.status_fundacao === 'CONCLUIDO' ? '#10b981' : '#38bdf8'));
 
         // Destaque visual PREDITIVO v2.0: Anel tracejado nas torres pertencentes ao Caminho Crítico em atraso/alerta
         if (emCpmAtraso) {
-          L.circleMarker([est.latitude, est.longitude], {
+          L.circleMarker([lat, lon], {
             radius: 13, color: '#fb7185', weight: 2.5, dashArray: '4, 4', fillColor: '#f43f5e', fillOpacity: 0.14
           }).addTo(markersLayer);
         }
 
-        const m = L.circleMarker([est.latitude, est.longitude], {
+        const m = L.circleMarker([lat, lon], {
           radius: est.classificacao_mecanica === 'PORTICO' ? 8 : 6,
           fillColor: cor, color: est.area_alagavel ? '#22d3ee' : '#0f172a', weight: est.area_alagavel ? 2.5 : 1.5, fillOpacity: 0.92
         });
-        m.bindTooltip(`Torre ${est.codigo_projeto} (${est.tipo_estrutura})${emCpmAtraso ? ' • 🎯 CPM EM ATRASO' : ''}`);
+        m.bindTooltip(`Torre ${est.codigo_projeto} (${est.tipo_estrutura || est.modelo_estrutura || 'LT'})${emCpmAtraso ? ' • 🎯 CPM EM ATRASO' : ''}`);
         m.on('click', () => { torreSelecionada = est.codigo_projeto; renderizarDetalheTorre(est.codigo_projeto); });
         m.addTo(markersLayer);
       });
+
+      // Popular Seletor Rápido de Torres na Aba 3
+      const selMapa = document.getElementById('seletor-torre-mapa');
+      if (selMapa) {
+        const todasEsts = cockpitData.estruturas || [];
+        selMapa.innerHTML = todasEsts.length === 0
+          ? '<option value="">Nenhuma estrutura cadastrada</option>'
+          : todasEsts.map(e => `<option value="${e.codigo_projeto}" ${e.codigo_projeto === torreSelecionada ? 'selected' : ''}>Torre ${e.codigo_projeto} — ${e.tipo_estrutura || e.modelo_estrutura || 'LT'} (KM ${e.km_progressivo ?? 0})</option>`).join('');
+      }
+
+      // fitBounds dinâmico: centraliza automaticamente no traçado KMZ de qualquer empreendimento
+      if (coordsBounds.length > 0) {
+        const bounds = L.latLngBounds(coordsBounds);
+        window._lastMapBounds = bounds;
+        setTimeout(() => {
+          if (mapInstance) {
+            mapInstance.invalidateSize(true);
+            if (bounds.isValid()) {
+              mapInstance.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+            }
+          }
+        }, 120);
+      }
+    }
+
+    function selecionarTorreNoMapa(cod) {
+      if (!cod || !cockpitData) return;
+      torreSelecionada = cod;
+      renderizarDetalheTorre(cod);
+      const est = (cockpitData.estruturas || []).find(e => e.codigo_projeto === cod);
+      if (est && mapInstance && Number.isFinite(Number(est.latitude)) && Number.isFinite(Number(est.longitude)) && (Number(est.latitude) !== 0 || Number(est.longitude) !== 0)) {
+        mapInstance.setView([Number(est.latitude), Number(est.longitude)], Math.max(mapInstance.getZoom(), 13), { animate: true });
+      }
     }
 
     function renderizarDetalheTorre(cod) {
-      const est = (cockpitData.estruturas || []).find(e => e.codigo_projeto === cod) || cockpitData.estruturas[0];
+      const est = (cockpitData.estruturas || []).find(e => e.codigo_projeto === cod) || (cockpitData.estruturas || [])[0];
       if (!est) return;
-      document.getElementById('det-lote').textContent = est.lote;
-      document.getElementById('det-titulo').textContent = `Torre ${est.codigo_projeto} (Op. ${est.codigo_operacao})`;
+      const selMapa = document.getElementById('seletor-torre-mapa');
+      if (selMapa && selMapa.value !== est.codigo_projeto) selMapa.value = est.codigo_projeto;
+      document.getElementById('det-lote').textContent = est.lote || est.frente_obra || 'Estrutura';
+      document.getElementById('det-titulo').textContent = `Torre ${est.codigo_projeto} (Op. ${est.codigo_operacao || est.codigo_projeto})`;
       const bc = document.getElementById('det-badge-crit');
       bc.textContent = est.criticidade_ia;
       bc.className = `px-2.5 py-1 rounded text-xs font-bold ${est.criticidade_ia === 'VERMELHO' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : (est.criticidade_ia === 'AMARELO' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40')}`;
@@ -1571,12 +1907,24 @@
 
     function renderizarLinhaBalanco() {
       const grid = document.getElementById('grid-linha-balanco');
+      const ests = cockpitData.estruturas || [];
+      const pa = cockpitData.projeto_ativo || {};
+      const isGna = (pa.project_slug || 'gna-lt-500kv') === 'gna-lt-500kv';
+      const lbTit = document.getElementById('lb-titulo');
+      const lbSub = document.getElementById('lb-subtitulo');
+      if (!isGna && ests.length > 0) {
+        if (lbTit) lbTit.textContent = `Linha de Balanço Linear — ${ests.length} Estruturas (${ests[0].codigo_projeto} a ${ests[ests.length - 1].codigo_projeto})`;
+        if (lbSub) lbSub.textContent = `Sequência linear consolidada do projeto ${pa.nome_exibicao || pa.project_slug} • Clique em uma estrutura para detalhar no mapa.`;
+      } else if (isGna) {
+        if (lbTit) lbTit.textContent = 'Linha de Balanço Linear — 84 Torres (0/1 a 37/2) + 2 Pórticos';
+        if (lbSub) lbSub.textContent = 'Frente 01: 0/1 → 18/1 (Norte-Sul) | Frente 02: 37/2 → 19/1 (Sul-Norte) • Bordas vermelhas tracejadas indicam alerta no Caminho Crítico CPM.';
+      }
       const torresCpmAlerta = new Set((cockpitData.monte_carlo.risco_caminho_critico_cpm || {}).torres_criticas_em_alerta || []);
       const corSt = (st) => st === 'CONCLUIDO' ? 'bg-emerald-500/80 text-slate-950 font-bold' : (st === 'EM_ANDAMENTO' ? 'bg-amber-400/80 text-slate-950 font-bold' : 'bg-slate-800 text-slate-500');
-      grid.innerHTML = (cockpitData.estruturas || []).map(est => {
+      grid.innerHTML = ests.map(est => {
         const cpmRing = torresCpmAlerta.has(est.codigo_projeto) ? 'border-2 border-dashed border-rose-400' : 'border border-slate-800';
         return `
-          <div onclick="torreSelecionada='${est.codigo_projeto}';renderizarDetalheTorre('${est.codigo_projeto}')" class="cursor-pointer rounded p-1 bg-slate-900 ${cpmRing} hover:border-cyan-400 text-center space-y-0.5">
+          <div onclick="selecionarTorreNoMapa('${est.codigo_projeto}')" class="cursor-pointer rounded p-1 bg-slate-900 ${cpmRing} hover:border-cyan-400 text-center space-y-0.5">
             <div class="font-mono font-bold text-white truncate">${est.codigo_projeto}</div>
             <div class="rounded py-0.5 ${corSt(est.status_fundacao)}" title="Fundação">F</div>
             <div class="rounded py-0.5 ${corSt(est.status_montagem)}" title="Montagem">M</div>
@@ -1748,14 +2096,17 @@
           <div class="text-cyan-300 mt-0.5">Limiar: ${r.limiar_risco_toleravel_pct}% • OB: ${r.nova_ordem_batalha_codigo}</div>
         </div>`).join('');
 
-      // Popular Seletor de Ponto de Encontro da Ordem de Batalha (84 Torres)
+      // Popular Seletor de Ponto de Encontro da Ordem de Batalha (recarrega sempre ao trocar de projeto)
       const selEnc = document.getElementById('ob-rev-ponto-encontro');
-      if (selEnc && selEnc.options.length === 0) {
-        (cockpitData.estruturas || []).filter(e => e.classificacao_mecanica !== 'PORTICO').forEach(t => {
+      if (selEnc) {
+        const estsOb = (cockpitData.estruturas || []).filter(e => e.classificacao_mecanica !== 'PORTICO');
+        const alvoEnc = (cockpitData.ordem_batalha_vigente || {}).ponto_encontro_torre || (estsOb[Math.floor(estsOb.length / 2)] || {}).codigo_projeto || '18/1';
+        selEnc.innerHTML = '';
+        estsOb.forEach(t => {
           const opt = document.createElement('option');
           opt.value = t.codigo_projeto;
-          opt.textContent = `Torre ${t.codigo_projeto} (Op. ${t.codigo_operacao} — KM ${t.km_progressivo})`;
-          if (t.codigo_projeto === '18/1') opt.selected = true;
+          opt.textContent = `Torre ${t.codigo_projeto} (Op. ${t.codigo_operacao || t.codigo_projeto} — KM ${t.km_progressivo ?? 0})`;
+          if (t.codigo_projeto === alvoEnc) opt.selected = true;
           selEnc.appendChild(opt);
         });
       }
@@ -3002,7 +3353,647 @@
       canvas.innerHTML = headerHtml + bodyHtml;
     }
 
-    window.addEventListener('DOMContentLoaded', carregarCockpit);
+    // =========================================================================
+    // FASE 1 v2.2 — AUTENTICAÇÃO SELETIVA POR PROJETO (JWT + AUTH_FETCH)
+    // =========================================================================
+    const _rawFetch = window.fetch.bind(window);
+
+    function getAuthToken() {
+      return sessionStorage.getItem('preditivo_jwt_token') || localStorage.getItem('preditivo_jwt_token') || '';
+    }
+
+    function getProjetoAtivoStorage() {
+      const raw = sessionStorage.getItem('preditivo_projeto_ativo') || localStorage.getItem('preditivo_projeto_ativo');
+      if (!raw) return null;
+      try { return JSON.parse(raw); } catch (e) { return null; }
+    }
+
+    function salvarSessaoAuth(accessToken, projeto) {
+      if (accessToken) {
+        sessionStorage.setItem('preditivo_jwt_token', accessToken);
+        localStorage.setItem('preditivo_jwt_token', accessToken);
+      }
+      if (projeto) {
+        const s = JSON.stringify(projeto);
+        sessionStorage.setItem('preditivo_projeto_ativo', s);
+        localStorage.setItem('preditivo_projeto_ativo', s);
+      }
+    }
+
+    function limparSessaoAuth() {
+      sessionStorage.removeItem('preditivo_jwt_token');
+      sessionStorage.removeItem('preditivo_projeto_ativo');
+      localStorage.removeItem('preditivo_jwt_token');
+      localStorage.removeItem('preditivo_projeto_ativo');
+    }
+
+    async function authFetch(input, init) {
+      const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+      const isPublicAuth = urlStr.startsWith('/api/auth/login') || urlStr.startsWith('/api/auth/projetos-publicos');
+      const needsAuth = urlStr.startsWith('/api/') && !isPublicAuth;
+      let opts = init ? { ...init } : {};
+      if (needsAuth) {
+        const tok = getAuthToken();
+        const hdrs = new Headers(opts.headers || {});
+        if (tok && !hdrs.has('Authorization')) {
+          hdrs.set('Authorization', `Bearer ${tok}`);
+        }
+        opts.headers = hdrs;
+      }
+      const resp = await _rawFetch(input, opts);
+      if (needsAuth && resp.status === 401 && !urlStr.startsWith('/api/auth/trocar-projeto') && !urlStr.startsWith('/api/auth/switch-project')) {
+        sairOuTrocarProjeto('Sessão expirada ou não autenticada. Faça login novamente.');
+      }
+      return resp;
+    }
+
+    window.fetch = authFetch;
+
+    function atualizarCrachaECarimbosProjeto(proj) {
+      if (!proj) return;
+      const nome = proj.nome_exibicao || 'GNA — LT 500 kV (Base Demo & Referência)';
+      const cod = proj.codigo_contrato || 'DEMO-GNA-R0D';
+      const isDemo = Boolean(proj.is_demo);
+
+      const elNome = document.getElementById('badge-projeto-nome');
+      const elCod = document.getElementById('badge-projeto-contrato');
+      const elDemo = document.getElementById('badge-projeto-demo');
+      const elMat = document.getElementById('badge-projeto-maturidade');
+      if (elNome) elNome.textContent = nome;
+      if (elCod) elCod.textContent = cod;
+      if (elDemo) {
+        if (isDemo) elDemo.classList.remove('hidden');
+        else elDemo.classList.add('hidden');
+      }
+      if (elMat) {
+        const mVal = Number(proj.indice_maturidade_base ?? 96.3);
+        const ico = mVal >= 85 ? '🟢' : (mVal >= 60 ? '🟡' : '🔴');
+        elMat.textContent = `Mat. ${mVal.toFixed(0)}% ${ico}`;
+        elMat.className = mVal >= 85
+          ? 'px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-mono text-[10.5px] font-bold'
+          : (mVal >= 60
+            ? 'px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40 font-mono text-[10.5px] font-bold'
+            : 'px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40 font-mono text-[10.5px] font-bold');
+      }
+
+      const carimboTxt = `${nome} • ${cod}${isDemo ? ' [BASE DEMO]' : ''}`;
+      document.querySelectorAll('.carimbo-projeto-ativo').forEach(el => {
+        el.textContent = carimboTxt;
+      });
+
+      const tok = sessionStorage.getItem('preditivo_jwt_token') || '';
+      const csvLink = document.getElementById('link-exportar-csv-log');
+      if (csvLink && tok) {
+        csvLink.href = `/api/campo/log-csv?token=${encodeURIComponent(tok)}`;
+      }
+
+      // Controles Master (+ Novo Projeto, Troca Rápida e Excluir Projeto não-Demo)
+      const isMaster = ['admin', 'master'].includes(String(proj.role || '').toLowerCase());
+      const masterDiv = document.getElementById('master-controles-header');
+      const btnRem = document.getElementById('btn-master-remover-projeto');
+      if (masterDiv) {
+        if (isMaster) {
+          masterDiv.classList.remove('hidden');
+          carregarSeletorRapidoMaster(proj.project_slug || proj.sub);
+        } else {
+          masterDiv.classList.add('hidden');
+        }
+      }
+      if (btnRem) {
+        if (isMaster && !isDemo) btnRem.classList.remove('hidden');
+        else btnRem.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // FASE 2 v2.2 — PAINEL MASTER (+ NOVO PROJETO) & WIZARD PRÉ-VOO
+    // =========================================================================
+    window.wizardPreVooState = null;
+
+    async function carregarSeletorRapidoMaster(slugAtivo) {
+      const sel = document.getElementById('master-select-troca-rapida');
+      if (!sel) return;
+      try {
+        const res = await _rawFetch('/api/auth/projetos-publicos');
+        const data = await res.json();
+        const lista = data.projetos || [];
+        sel.innerHTML = lista.map(p =>
+          `<option value="${p.project_slug}" ${p.project_slug === slugAtivo ? 'selected' : ''}>${p.codigo_contrato || p.project_slug} — ${p.nome_exibicao}</option>`
+        ).join('');
+      } catch (e) {}
+    }
+
+    async function trocarProjetoRapidoMaster(slugDestino) {
+      if (!slugDestino) return;
+      try {
+        const res = await authFetch('/api/auth/trocar-projeto', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project_slug: slugDestino })
+        });
+        if (res.status === 401) {
+          await sairOuTrocarProjeto('Sessão expirada. Faça login novamente no projeto selecionado.', slugDestino);
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Falha ao trocar projeto.');
+        salvarSessaoAuth(data.access_token, data.projeto);
+        if (window.whatIfState) {
+          window.whatIfState.bloqueios = [];
+          window.whatIfState.ultimoResultado = null;
+          window.whatIfState.ultimoPayload = null;
+        }
+        atualizarCrachaECarimbosProjeto(data.projeto);
+        await carregarCockpit();
+      } catch (e) {
+        alert('Erro ao trocar de projeto: ' + (e.message || e));
+      }
+    }
+
+    const _SVG_EYE_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>';
+    const _SVG_EYE_OFF = '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" /></svg>';
+
+    function alternarVisibilidadeSenha(inputId, btnEl) {
+      const inp = document.getElementById(inputId);
+      if (!inp) return;
+      const mostrar = inp.type === 'password';
+      inp.type = mostrar ? 'text' : 'password';
+      const b = btnEl || document.querySelector(`[data-toggle-pwd="${inputId}"]`);
+      if (b) {
+        b.innerHTML = mostrar ? _SVG_EYE_OFF : _SVG_EYE_OPEN;
+        b.setAttribute('aria-pressed', mostrar ? 'true' : 'false');
+      }
+    }
+
+    function resetarVisibilidadeSenha(inputId) {
+      const inp = document.getElementById(inputId);
+      if (inp) inp.type = 'password';
+      const b = document.querySelector(`[data-toggle-pwd="${inputId}"]`);
+      if (b) {
+        b.innerHTML = _SVG_EYE_OPEN;
+        b.setAttribute('aria-pressed', 'false');
+      }
+    }
+
+    function abrirWizardNovoProjeto() {
+      window.wizardPreVooState = null;
+      _limparErroWizard();
+      resetarVisibilidadeSenha('wiz-senha');
+      document.getElementById('wiz-step-1').classList.remove('hidden');
+      document.getElementById('wiz-step-2').classList.add('hidden');
+      document.getElementById('wiz-titulo-etapa').textContent = 'Passo 1 de 2 — Identificação & Carga Bruta de Arquivos';
+      document.getElementById('modal-wizard-novo-projeto').classList.remove('hidden');
+    }
+
+    function fecharWizardNovoProjeto() {
+      resetarVisibilidadeSenha('wiz-senha');
+      document.getElementById('modal-wizard-novo-projeto').classList.add('hidden');
+    }
+
+    function voltarPasso1Wizard() {
+      _limparErroWizard();
+      document.getElementById('wiz-step-2').classList.add('hidden');
+      document.getElementById('wiz-step-1').classList.remove('hidden');
+      document.getElementById('wiz-titulo-etapa').textContent = 'Passo 1 de 2 — Identificação & Carga Bruta de Arquivos';
+    }
+
+    function autoPreencherSlugWizard() {
+      const nome = (document.getElementById('wiz-nome') || {}).value || '';
+      const slug = nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 44);
+      document.getElementById('wiz-slug').value = slug;
+    }
+
+    function _lerArquivoBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || '').split(',').pop());
+        reader.onerror = () => reject(new Error('Erro ao ler arquivo local.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function _limparErroWizard() {
+      const e1 = document.getElementById('wiz-msg-erro');
+      const e2 = document.getElementById('wiz-step2-erro');
+      if (e1) e1.classList.add('hidden');
+      if (e2) e2.classList.add('hidden');
+    }
+
+    function _mostrarErroWizard(msg) {
+      const step2Visivel = !document.getElementById('wiz-step-2').classList.contains('hidden');
+      const e1 = document.getElementById('wiz-msg-erro');
+      const e2 = document.getElementById('wiz-step2-erro');
+      const texto = '❌ ' + msg;
+      if (e1) { e1.textContent = texto; e1.classList.remove('hidden'); }
+      if (e2 && step2Visivel) {
+        e2.textContent = texto;
+        e2.classList.remove('hidden');
+        e2.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } else if (e1) {
+        e1.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    function atualizarListaArquivosWizard() {
+      const inp = document.getElementById('wiz-files-pacote');
+      const div = document.getElementById('wiz-files-preview');
+      if (!inp || !div) return;
+      const files = Array.from(inp.files || []);
+      div.innerHTML = files.map(f => {
+        const ext = (f.name.split('.').pop() || '').toUpperCase();
+        const cor = (ext === 'KMZ' || ext === 'KML') ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+          : (ext === 'PDF' ? 'bg-rose-500/20 text-rose-300 border-rose-400/50'
+          : (ext === 'MPP' || ext === 'XML' ? 'bg-sky-500/20 text-sky-300 border-sky-400/50' : 'bg-purple-500/20 text-purple-300 border-purple-400/50'));
+        return `<span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${cor}">[${ext}] ${f.name}</span>`;
+      }).join('');
+    }
+
+    async function executarAnalisePreVoo() {
+      document.getElementById('wiz-msg-erro').classList.add('hidden');
+      const nome = (document.getElementById('wiz-nome').value || '').trim();
+      const contrato = (document.getElementById('wiz-contrato').value || '').trim();
+      const slug = (document.getElementById('wiz-slug').value || '').trim();
+      const senha = (document.getElementById('wiz-senha').value || '').trim();
+      const files = Array.from((document.getElementById('wiz-files-pacote') || {}).files || []);
+
+      if (!nome || !slug || senha.length < 4) {
+        return _mostrarErroWizard('Preencha Nome do Empreendimento, Slug e Senha (mínimo 4 caracteres).');
+      }
+      if (!files.length) {
+        return _mostrarErroWizard('Selecione ao menos um arquivo bruto (.mpp, .xml, .xlsx, .csv, .kmz, .kml ou .pdf) — ou use "Gerar Projeto Sandbox de Teste".');
+      }
+
+      const btn = document.getElementById('btn-wiz-analisar');
+      btn.disabled = true; btn.textContent = '⏳ Analisando pacote multi-fonte (Pré-Voo)...';
+      try {
+        const arquivosPayload = [];
+        for (const f of files) {
+          const b64 = await _lerArquivoBase64(f);
+          arquivosPayload.push({ nome: f.name, conteudo_b64: b64 });
+        }
+        const res = await fetch('/api/admin/projetos/analisar-bruto', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nome_exibicao: nome,
+            codigo_contrato: contrato || ('CTR-' + slug.toUpperCase().slice(0, 10)),
+            project_slug: slug,
+            senha_projeto: senha,
+            arquivos: arquivosPayload
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Falha na análise Pré-Voo.');
+
+        window.wizardPreVooState = { ...data, senha_projeto: senha };
+        renderizarPasso2PreVoo(data);
+      } catch (e) {
+        _mostrarErroWizard(e.message || 'Erro ao analisar arquivos.');
+      } finally {
+        btn.disabled = false; btn.textContent = '🔍 Analisar Arquivos (Pré-Voo) →';
+      }
+    }
+
+    function atualizarEscopoEapWizard(idx, novoEscopo) {
+      if (window.wizardPreVooState && window.wizardPreVooState.pacotes_eap && window.wizardPreVooState.pacotes_eap[idx]) {
+        window.wizardPreVooState.pacotes_eap[idx].escopo_epc = novoEscopo;
+      }
+    }
+
+    function renderizarPasso2PreVoo(d) {
+      const r = d.resumo_extraido || {};
+      const m = d.projeto_meta || {};
+      const fontes = d.fontes_lidas || [];
+      const rast = d.rastreabilidade_campos || {};
+      const mat = d.maturidade_base || { indice_maturidade_base: 0, semaforo: 'CRITICA', pilares: {}, itens_faltantes: [] };
+      const topo = d.auditoria_topologica || {};
+      const bloqueado = Boolean(d.cronograma_bloqueado);
+
+      // 1. KPI EM DESTAQUE: ÍNDICE DE MATURIDADE / CONFIABILIDADE DA BASE (0-100%)
+      const matBox = document.getElementById('wiz-prevoo-maturidade');
+      if (matBox) {
+        const sem = mat.semaforo || 'CRITICA';
+        const corBorda = sem === 'ALTA' ? 'border-emerald-500/60 bg-emerald-950/25' : (sem === 'MODERADA' ? 'border-amber-500/60 bg-amber-950/25' : 'border-rose-500/70 bg-rose-950/35');
+        const corTxt = sem === 'ALTA' ? 'text-emerald-300' : (sem === 'MODERADA' ? 'text-amber-300' : 'text-rose-300');
+        const ico = sem === 'ALTA' ? '🟢 ALTA' : (sem === 'MODERADA' ? '🟡 MODERADA' : '🔴 CRÍTICA');
+        const pil = mat.pilares || {};
+        const falt = mat.itens_faltantes || [];
+        matBox.className = `p-4 rounded-xl border space-y-2 ${corBorda}`;
+        matBox.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] font-bold uppercase text-slate-300 block">Índice de Maturidade / Confiabilidade da Base (Determinístico)</span>
+              <div class="flex items-center gap-2.5 mt-0.5">
+                <strong class="text-2xl font-black font-mono ${corTxt}">${Number(mat.indice_maturidade_base || 0).toFixed(1)}%</strong>
+                <span class="px-2 py-0.5 rounded-md border text-[10.5px] font-extrabold ${corTxt} border-current">${ico}</span>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono">
+              <div class="px-2 py-1 rounded bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Crono XML</span><b class="text-sky-300">${pil.cronograma_xml_40 ?? 0}/40</b></div>
+              <div class="px-2 py-1 rounded bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Físico/KMZ</span><b class="text-emerald-300">${pil.fisico_geoespacial_30 ?? 0}/30</b></div>
+              <div class="px-2 py-1 rounded bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Contratual</span><b class="text-amber-300">${pil.contratual_financeiro_20 ?? 0}/20</b></div>
+              <div class="px-2 py-1 rounded bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Consistência</span><b class="text-purple-300">${pil.consistencia_multifonte_10 ?? 0}/10</b></div>
+            </div>
+          </div>
+          ${falt.length ? `<div class="pt-1.5 border-t border-slate-800/80 text-[10.5px] text-slate-300"><b class="text-amber-300">Itens faltantes para 100%:</b> ${falt.map(x => `<span class="inline-block mr-2">• ${x}</span>`).join('')}</div>` : `<div class="text-[10.5px] text-emerald-300 font-bold">✅ Base completa e consistente em todas as dimensões (100%).</div>`}
+        `;
+      }
+
+      // 2. Badges de fontes lidas com sucesso (XML / XLSX-CRONO, KMZ/KML, PDF, XLSX/CSV)
+      const todasFontes = [
+        { key: 'XML', label: 'XML', cor: 'bg-sky-500/20 text-sky-300 border-sky-400/50' },
+        { key: 'XLSX-CRONO', label: 'XLSX Crono', cor: 'bg-cyan-500/20 text-cyan-300 border-cyan-400/50' },
+        { key: 'KMZ/KML', label: 'KMZ/KML', cor: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50' },
+        { key: 'PDF', label: 'PDF', cor: 'bg-rose-500/20 text-rose-300 border-rose-400/50' },
+        { key: 'XLSX/CSV', label: 'XLSX/CSV Torres', cor: 'bg-purple-500/20 text-purple-300 border-purple-400/50' }
+      ];
+      const fontesEl = document.getElementById('wiz-prevoo-fontes');
+      if (fontesEl) {
+        fontesEl.innerHTML = `<span class="text-[10px] font-bold text-slate-400 uppercase">Fontes Consolidadas:</span>` +
+          todasFontes.map(f => {
+            const ativo = fontes.includes(f.key);
+            return `<span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${ativo ? f.cor : 'bg-slate-900 text-slate-600 border-slate-800'}">${ativo ? '✓ ' : ''}${f.label}</span>`;
+          }).join('') +
+          (r.tensao_kv ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/50 font-mono text-[10px] font-bold">⚡ ${r.tensao_kv} kV [${rast.tensao_kv || 'PDF'}]</span>` : '');
+      }
+
+      // 3. Auditoria Topológica Objetiva (3 Checagens)
+      const topoEl = document.getElementById('wiz-prevoo-topologia');
+      if (topoEl) {
+        topoEl.innerHTML = `
+          <div class="p-2.5 rounded-lg bg-slate-950 border ${topo.tarefas_sem_baseline_qtd > 0 ? 'border-amber-500/50' : 'border-slate-800'} text-[11px]">
+            <span class="text-slate-400 block text-[10px] uppercase">a) Tarefas sem Baseline</span>
+            <strong class="font-mono ${topo.tarefas_sem_baseline_qtd > 0 ? 'text-amber-300' : 'text-emerald-300'}">${topo.tarefas_sem_baseline_qtd ?? 0}</strong>
+          </div>
+          <div class="p-2.5 rounded-lg bg-slate-950 border ${topo.datas_invertidas_qtd > 0 ? 'border-rose-500/50' : 'border-slate-800'} text-[11px]">
+            <span class="text-slate-400 block text-[10px] uppercase">b) Datas Invertidas (Finish &lt; Start)</span>
+            <strong class="font-mono ${topo.datas_invertidas_qtd > 0 ? 'text-rose-300' : 'text-emerald-300'}">${topo.datas_invertidas_qtd ?? 0}</strong>
+          </div>
+          <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px]">
+            <span class="text-slate-400 block text-[10px] uppercase">c) Vínculos PredecessorLink</span>
+            <strong class="font-mono text-sky-300">${topo.total_vinculos_predecessor ?? 0} preservados</strong>
+          </div>
+        `;
+      }
+
+      document.getElementById('wiz-prevoo-kpis').innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Schema Isolado</span><strong class="text-emerald-300 font-mono text-xs">${m.schema_name}</strong><span class="text-[9.5px] text-slate-500 block">${r.qtd_pacotes_eap} pacotes XML</span></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Torres &amp; Georref. [${rast.qtd_torres || 'AUSENTE'}]</span><strong class="text-white font-mono text-xs">${r.qtd_torres} torres (${r.torres_georreferenciadas || 0} GPS)</strong><span class="text-[9.5px] text-slate-400 block">${r.peso_total_ton} ton aço</span></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Extensão Traçado [${rast.extensao_total_km || 'AUSENTE'}]</span><strong class="text-sky-300 font-mono text-xs">${r.extensao_total_km} km</strong><span class="text-[9.5px] text-slate-400 block">${r.vao_medio_kmz_m ? 'Vão médio KMZ: ' + r.vao_medio_kmz_m + ' m' : 'Marco 100%: ' + (r.marco_100pct_data || '—')}</span></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">CAPEX [${rast.capex_estimado_brl || 'AUSENTE'}]</span><strong class="text-amber-300 font-mono text-xs">${formatBRL(r.capex_estimado_brl || 0)}</strong><span class="text-[9.5px] text-slate-400 block">${(r.zonas_restricao_kmz || []).length} zona(s) restr. KMZ</span></div>
+      `;
+      document.getElementById('wiz-edit-inicio').value = r.data_inicio_bl || '';
+      document.getElementById('wiz-edit-fim').value = r.data_fim_bl || '';
+      document.getElementById('wiz-edit-capex').value = r.capex_estimado_brl || 0;
+
+      const alertas = d.alertas_auditoria || [];
+      document.getElementById('wiz-prevoo-alertas').innerHTML = alertas.map(a => {
+        const cls = a.severidade === 'BLOQUEIO'
+          ? 'bg-rose-950/60 border-rose-500/70 text-rose-200'
+          : 'bg-amber-950/35 border-amber-500/40 text-amber-200';
+        return `<div class="p-2.5 rounded-lg border text-[11px] ${cls}"><b>[${a.severidade}] ${a.titulo}:</b> ${a.detalhe}</div>`;
+      }).join('');
+
+      const listaEap = d.pacotes_eap || [];
+      document.getElementById('wiz-prevoo-eap-body').innerHTML = listaEap.length === 0
+        ? `<tr><td colspan="6" class="py-3 text-center text-rose-300 font-bold">⛔ Nenhuma tarefa carregada — anexe o cronograma do MS Project em Formato XML (*.xml) ou Excel (*.xlsx).</td></tr>`
+        : listaEap.slice(0, 40).map((p, idx) => `
+            <tr>
+              <td class="py-1 font-mono text-sky-300">${p.uid_ms_project}</td>
+              <td class="py-1 ${p.eh_resumo_eap ? 'font-bold text-amber-200' : 'text-slate-200'}">${p.nome_pacote}</td>
+              <td class="py-1 font-mono text-slate-400">${p.data_inicio_planejada}</td>
+              <td class="py-1 font-mono text-slate-400">${p.data_fim_planejada}</td>
+              <td class="py-1 font-mono">${p.folga_total_dias}d</td>
+              <td class="py-1">
+                <select onchange="atualizarEscopoEapWizard(${idx}, this.value)" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] font-bold ${p.escopo_epc === 'GATE_EXTERNO' ? 'text-purple-300' : 'text-emerald-300'}">
+                  <option value="CONSTRUTIVO" ${p.escopo_epc === 'CONSTRUTIVO' ? 'selected' : ''}>CONSTRUTIVO</option>
+                  <option value="GATE_EXTERNO" ${p.escopo_epc === 'GATE_EXTERNO' ? 'selected' : ''}>GATE_EXTERNO</option>
+                </select>
+              </td>
+            </tr>`).join('');
+
+      const btnConf = document.getElementById('btn-wiz-confirmar');
+      if (btnConf) {
+        btnConf.disabled = bloqueado;
+        btnConf.className = bloqueado
+          ? 'px-5 py-2.5 rounded-xl bg-slate-800 text-slate-500 border border-slate-700 font-extrabold cursor-not-allowed'
+          : 'px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold shadow-lg transition';
+        btnConf.textContent = bloqueado ? '⛔ Bloqueado: Anexe Cronograma .XML ou .XLSX' : '✅ Confirmar e Provisionar Schema Isolado';
+      }
+
+      document.getElementById('wiz-step-1').classList.add('hidden');
+      document.getElementById('wiz-step-2').classList.remove('hidden');
+      document.getElementById('wiz-titulo-etapa').textContent = 'Passo 2 de 2 — Conferência Pré-Voo, Maturidade & Escopo EPC';
+    }
+
+    async function confirmarProvisionarNovoProjeto() {
+      const st = window.wizardPreVooState;
+      if (!st || st.cronograma_bloqueado) return;
+      _limparErroWizard();
+      const btn = document.getElementById('btn-wiz-confirmar');
+      btn.disabled = true; btn.textContent = '⏳ Provisionando Schema Isolado...';
+      try {
+        const res = await fetch('/api/admin/projetos/confirmar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nome_exibicao: st.projeto_meta.nome_exibicao,
+            codigo_contrato: st.projeto_meta.codigo_contrato,
+            project_slug: st.projeto_meta.project_slug,
+            senha_projeto: st.senha_projeto,
+            data_inicio_bl: document.getElementById('wiz-edit-inicio').value,
+            data_fim_bl: document.getElementById('wiz-edit-fim').value,
+            capex_brl: parseFloat(document.getElementById('wiz-edit-capex').value) || 0,
+            indice_maturidade_base: Number(st.indice_maturidade_base || 0),
+            pacotes_eap: st.pacotes_eap,
+            estruturas: st.estruturas,
+            alertas_auditoria: st.alertas_auditoria
+          })
+        });
+        const rawText = await res.text();
+        let data = {};
+        try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
+        if (!res.ok) {
+          const detailMsg = (typeof data.detail === 'string' ? data.detail : (Array.isArray(data.detail) ? data.detail.map(x => x.msg || JSON.stringify(x)).join('; ') : '')) || rawText || 'Falha ao provisionar projeto.';
+          throw new Error(`HTTP ${res.status} — ${detailMsg}`);
+        }
+        fecharWizardNovoProjeto();
+        if (data.access_token && data.projeto) {
+          salvarSessaoAuth(data.access_token, data.projeto);
+          if (window.whatIfState) {
+            window.whatIfState.bloqueios = [];
+            window.whatIfState.ultimoResultado = null;
+            window.whatIfState.ultimoPayload = null;
+          }
+          atualizarCrachaECarimbosProjeto(data.projeto);
+          await carregarCockpit();
+        } else {
+          await trocarProjetoRapidoMaster(data.project_slug);
+        }
+      } catch (e) {
+        _mostrarErroWizard(e.message || 'Erro ao confirmar provisionamento.');
+      } finally {
+        btn.disabled = false; btn.textContent = '✅ Confirmar e Provisionar Schema Isolado';
+      }
+    }
+
+    async function gerarSandboxTesteRapido() {
+      const btn = document.getElementById('btn-wiz-sandbox');
+      btn.disabled = true; btn.textContent = '⏳ Provisionando Sandbox...';
+      try {
+        const res = await authFetch('/api/admin/projetos/criar-sandbox-teste', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Falha ao criar sandbox.');
+        fecharWizardNovoProjeto();
+        if (data.access_token && data.projeto) {
+          salvarSessaoAuth(data.access_token, data.projeto);
+          if (window.whatIfState) {
+            window.whatIfState.bloqueios = [];
+            window.whatIfState.ultimoResultado = null;
+            window.whatIfState.ultimoPayload = null;
+          }
+          atualizarCrachaECarimbosProjeto(data.projeto);
+          await carregarCockpit();
+        } else {
+          await trocarProjetoRapidoMaster(data.project_slug);
+        }
+      } catch (e) {
+        _mostrarErroWizard(e.message || 'Erro ao gerar projeto sandbox.');
+      } finally {
+        btn.disabled = false; btn.textContent = '🧪 Gerar Projeto Sandbox de Teste';
+      }
+    }
+
+    async function removerProjetoAtivoMaster() {
+      const proj = getProjetoAtivoStorage();
+      if (!proj) return;
+      const slug = proj.project_slug || proj.sub;
+      if (!slug || slug === 'gna-lt-500kv' || proj.is_demo) return;
+      const ok = window.confirm(`CONFIRMAÇÃO MASTER:\n\nDeseja excluir permanentemente o projeto "${proj.nome_exibicao}" (${slug}) e executar DROP SCHEMA CASCADE?\n\nA Base Demo GNA (public) não será afetada.`);
+      if (!ok) return;
+      try {
+        const res = await authFetch(`/api/admin/projetos/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Falha ao excluir projeto.');
+        await trocarProjetoRapidoMaster('gna-lt-500kv');
+      } catch (e) {
+        alert('Erro ao excluir projeto: ' + (e.message || e));
+      }
+    }
+
+    async function carregarProjetosPublicosLogin() {
+      const sel = document.getElementById('login-select-projeto');
+      if (!sel) return;
+      try {
+        const res = await _rawFetch('/api/auth/projetos-publicos');
+        const data = await res.json();
+        const lista = data.projetos || [];
+        if (!lista.length) {
+          sel.innerHTML = '<option value="gna-lt-500kv">GNA — LT 500 kV (Base Demo & Referência) [DEMO-GNA-R0D]</option>';
+          return;
+        }
+        sel.innerHTML = lista.map(p =>
+          `<option value="${p.project_slug}">${p.nome_exibicao} [${p.codigo_contrato || p.project_slug}]${p.is_demo ? ' ★ DEMO' : ''}</option>`
+        ).join('');
+      } catch (e) {
+        sel.innerHTML = '<option value="gna-lt-500kv">GNA — LT 500 kV (Base Demo & Referência)</option>';
+      }
+    }
+
+    function preencherAcessoDemoGNA() {
+      const sel = document.getElementById('login-select-projeto');
+      const inp = document.getElementById('login-input-senha');
+      if (sel) sel.value = 'gna-lt-500kv';
+      if (inp) inp.value = 'gna2026';
+      const err = document.getElementById('login-erro-msg');
+      if (err) err.classList.add('hidden');
+    }
+
+    async function executarLoginProjeto(evt) {
+      if (evt) evt.preventDefault();
+      const slug = (document.getElementById('login-select-projeto') || {}).value || '';
+      const pwd = (document.getElementById('login-input-senha') || {}).value || '';
+      const errEl = document.getElementById('login-erro-msg');
+      const btn = document.getElementById('btn-login-entrar');
+
+      if (errEl) errEl.classList.add('hidden');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Autenticando...'; }
+
+      try {
+        const res = await _rawFetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project_slug: slug, password: pwd })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Falha na autenticação.');
+        }
+        salvarSessaoAuth(data.access_token, data.projeto);
+        atualizarCrachaECarimbosProjeto(data.projeto);
+        resetarVisibilidadeSenha('login-input-senha');
+        document.getElementById('modal-login-projeto').classList.add('hidden');
+        await carregarCockpit();
+      } catch (e) {
+        if (errEl) {
+          errEl.textContent = `❌ ${e.message || 'Credenciais inválidas.'}`;
+          errEl.classList.remove('hidden');
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔐 Entrar no Cockpit do Projeto'; }
+      }
+    }
+
+    async function sairOuTrocarProjeto(avisoOpcional, slugPreSelecionado) {
+      limparSessaoAuth();
+      resetarVisibilidadeSenha('login-input-senha');
+      if (window.whatIfState) {
+        window.whatIfState.bloqueios = [];
+        window.whatIfState.ultimoResultado = null;
+        window.whatIfState.ultimoPayload = null;
+      }
+      const inp = document.getElementById('login-input-senha');
+      if (inp) inp.value = '';
+      const errEl = document.getElementById('login-erro-msg');
+      if (errEl) {
+        if (avisoOpcional) {
+          errEl.textContent = avisoOpcional;
+          errEl.classList.remove('hidden');
+        } else {
+          errEl.classList.add('hidden');
+        }
+      }
+      await carregarProjetosPublicosLogin();
+      if (slugPreSelecionado) {
+        const sel = document.getElementById('login-select-projeto');
+        if (sel) sel.value = slugPreSelecionado;
+      }
+      document.getElementById('modal-login-projeto').classList.remove('hidden');
+    }
+
+    async function inicializarPortalAuth() {
+      await carregarProjetosPublicosLogin();
+      const tok = getAuthToken();
+      const proj = getProjetoAtivoStorage();
+      if (tok && proj) {
+        try {
+          atualizarCrachaECarimbosProjeto(proj);
+          document.getElementById('modal-login-projeto').classList.add('hidden');
+          await carregarCockpit();
+          return;
+        } catch (e) {
+          await sairOuTrocarProjeto();
+          return;
+        }
+      }
+      document.getElementById('modal-login-projeto').classList.remove('hidden');
+    }
+
+    window.addEventListener('DOMContentLoaded', inicializarPortalAuth);
   </script>
 </body>
 </html>

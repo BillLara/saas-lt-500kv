@@ -1,13 +1,20 @@
 import os
+import re
 import sys
 import copy
+import hmac
 import json
 import math
+import time
 import uuid
+import base64
+import hashlib
+import secrets
 import sqlite3
 import datetime
+import contextvars
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, Body
+from fastapi import FastAPI, HTTPException, Body, Depends, Header, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response
@@ -24,6 +31,22 @@ from ai_engine.monte_carlo import (
     gerar_curva_s_eva,
     simular_what_if_estocastico,
 )
+try:
+    from backend.ingestion_engine import (
+        analisar_arquivos_brutos_pre_voo,
+        analisar_pacote_multi_fonte_pre_voo,
+        construir_baseline_completa_projeto,
+        gerar_projeto_sandbox_sintetico,
+        gerar_curva_s_dinamica_projeto,
+    )
+except ImportError:
+    from ingestion_engine import (
+        analisar_arquivos_brutos_pre_voo,
+        analisar_pacote_multi_fonte_pre_voo,
+        construir_baseline_completa_projeto,
+        gerar_projeto_sandbox_sintetico,
+        gerar_curva_s_dinamica_projeto,
+    )
 
 DB_DIR = os.path.join(BASE_DIR, "database")
 BASELINE_JSON_PATH = os.path.join(DB_DIR, "baseline_consolidada_v1.json")
@@ -125,18 +148,155 @@ def _sanitize_pg_url(url: str) -> str:
     return clean
 
 
-def get_db() -> HybridConnection:
+# ============================================================================
+# SEGURANÇA MULTI-PROJETO (v2.2): JWT HS256 + HASH PBKDF2 + SCHEMA ISOLATION
+# ============================================================================
+
+JWT_SECRET = os.environ.get("JWT_SECRET", "preditivo-v2.2-jwt-secret-lt500kv-gna")
+DEFAULT_GNA_PASSWORD = os.environ.get("DEFAULT_GNA_PASSWORD", "gna2026")
+ADMIN_MASTER_PASSWORD = os.environ.get("ADMIN_MASTER_PASSWORD", "admin2026")
+_SCHEMA_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+ACTIVE_SCHEMA_CTX: contextvars.ContextVar[str] = contextvars.ContextVar("active_schema_name", default="public")
+
+
+def _validate_schema_name(schema_name: str) -> str:
+    s = (schema_name or "public").strip().lower()
+    if not _SCHEMA_NAME_RE.match(s):
+        raise HTTPException(status_code=400, detail=f"Nome de schema inválido: {schema_name}")
+    return s
+
+
+def hash_password(password: str, salt: Optional[str] = None) -> str:
+    s = salt or secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), s.encode("utf-8"), 120_000)
+    return f"pbkdf2_sha256${s}${dk.hex()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        alg, s, expected_hex = stored_hash.split("$", 2)
+        if alg != "pbkdf2_sha256":
+            return False
+        candidate = hash_password(password, salt=s)
+        return hmac.compare_digest(candidate, stored_hash)
+    except Exception:
+        return False
+
+
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(segment: str) -> bytes:
+    pad = "=" * (-len(segment) % 4)
+    return base64.urlsafe_b64decode(segment + pad)
+
+
+def create_jwt_token(payload: Dict[str, Any], expires_hours: int = 12) -> str:
+    now = int(time.time())
+    body = dict(payload)
+    body["iat"] = now
+    body["exp"] = now + (expires_hours * 3600)
+    header_b64 = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    payload_b64 = _b64url_encode(json.dumps(body, separators=(",", ":")).encode("utf-8"))
+    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    sig = hmac.new(JWT_SECRET.encode("utf-8"), signing_input, hashlib.sha256).digest()
+    return f"{header_b64}.{payload_b64}.{_b64url_encode(sig)}"
+
+
+def decode_jwt_token(token: str) -> Dict[str, Any]:
+    try:
+        parts = token.strip().split(".")
+        if len(parts) != 3:
+            raise ValueError("Formato JWT inválido")
+        header_b64, payload_b64, sig_b64 = parts
+        signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+        expected_sig = hmac.new(JWT_SECRET.encode("utf-8"), signing_input, hashlib.sha256).digest()
+        if not hmac.compare_digest(_b64url_encode(expected_sig), sig_b64):
+            raise ValueError("Assinatura JWT inválida")
+        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+        if int(payload.get("exp", 0)) < int(time.time()):
+            raise ValueError("Token expirado")
+        payload["schema_name"] = _validate_schema_name(payload.get("schema_name", "public"))
+        return payload
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Token de autenticação inválido ou expirado: {e}")
+
+
+def require_project_auth(
+    authorization: Optional[str] = Header(default=None),
+    token: Optional[str] = Query(default=None),
+) -> Dict[str, Any]:
+    raw_token = None
+    if authorization and authorization.lower().startswith("bearer "):
+        raw_token = authorization.split(" ", 1)[1].strip()
+    elif token:
+        raw_token = token.strip()
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Autenticação obrigatória. Faça login selecionando um projeto.")
+    return decode_jwt_token(raw_token)
+
+
+def require_admin_auth(project_ctx: Dict[str, Any] = Depends(require_project_auth)) -> Dict[str, Any]:
+    role = str(project_ctx.get("role", "")).lower()
+    if role not in ("admin", "master"):
+        raise HTTPException(status_code=403, detail="Acesso restrito ao Gestor de Portfólio (perfil admin/Master).")
+    return project_ctx
+
+
+def get_db(schema_name: Optional[str] = None) -> HybridConnection:
+    target_schema = _validate_schema_name(schema_name or ACTIVE_SCHEMA_CTX.get())
     db_url = _sanitize_pg_url(os.environ.get("DATABASE_URL", DATABASE_URL))
     if db_url and HAS_PSYCOPG2 and db_url.startswith(("postgres://", "postgresql://")):
         try:
             conn = psycopg2.connect(db_url, connect_timeout=8)
-            return HybridConnection(conn, is_postgres=True)
+            hconn = HybridConnection(conn, is_postgres=True)
+            cur = hconn.cursor()
+            cur.execute(f"SET LOCAL search_path TO {target_schema}, public;")
+            cur.close()
+            return hconn
         except Exception as e:
             print(f"[WARN] Falha ao conectar no PostgreSQL remoto ({e}); ativando fallback SQLite local.")
     os.makedirs(DB_DIR, exist_ok=True)
-    conn = sqlite3.connect(SQLITE_CLOUD_PATH)
+    if target_schema != "public":
+        schemas_dir = os.path.join(DB_DIR, "schemas")
+        os.makedirs(schemas_dir, exist_ok=True)
+        db_path = os.path.join(schemas_dir, f"{target_schema}.db")
+    else:
+        db_path = SQLITE_CLOUD_PATH
+    conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     return HybridConnection(conn, is_postgres=False)
+
+
+async def get_db_context(project_ctx: Dict[str, Any] = Depends(require_project_auth)):
+    """
+    Dependency de isolamento por schema PostgreSQL (v2.2):
+    - Lê e valida o schema_name do token JWT.
+    - Ativa o ContextVar e executa SET LOCAL search_path TO <schema_name>, public; dentro da transação.
+    - Retorna automaticamente ao estado neutro ao término da requisição.
+    """
+    schema_name = _validate_schema_name(project_ctx.get("schema_name", "public"))
+    ctx_token = ACTIVE_SCHEMA_CTX.set(schema_name)
+    conn = get_db(schema_name=schema_name)
+    try:
+        yield {"conn": conn, "project": project_ctx, "schema_name": schema_name}
+    finally:
+        try:
+            if conn._is_pg:
+                conn._conn.rollback()
+        except Exception:
+            pass
+        try:
+            conn.close()
+        except Exception:
+            pass
+        try:
+            ACTIVE_SCHEMA_CTX.reset(ctx_token)
+        except ValueError:
+            ACTIVE_SCHEMA_CTX.set("public")
 
 
 def init_cloud_db():
@@ -279,8 +439,833 @@ def init_cloud_db():
             )
         """, (datetime.datetime.now().isoformat(),))
 
+    # Catálogo Global Multi-Projeto (v2.2): public.projetos — sem alterar tabelas existentes em public
+    if conn._is_pg:
+        cur.execute("""
+        CREATE TABLE IF NOT EXISTS public.projetos (
+            id SERIAL PRIMARY KEY,
+            project_slug VARCHAR(64) UNIQUE NOT NULL,
+            nome_exibicao VARCHAR(160) NOT NULL,
+            codigo_contrato VARCHAR(80),
+            schema_name VARCHAR(64) UNIQUE NOT NULL,
+            password_hash VARCHAR(255) NOT NULL,
+            is_demo BOOLEAN DEFAULT FALSE,
+            ativo BOOLEAN DEFAULT TRUE,
+            indice_maturidade_base DOUBLE PRECISION DEFAULT 95.0,
+            criado_em TIMESTAMP DEFAULT NOW()
+        )
+        """)
+        cur.execute("ALTER TABLE public.projetos ADD COLUMN IF NOT EXISTS indice_maturidade_base DOUBLE PRECISION DEFAULT 95.0;")
+        cur.execute("""
+        INSERT INTO public.projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base)
+        VALUES (?, ?, ?, ?, ?, TRUE, TRUE, 96.3)
+        ON CONFLICT (project_slug) DO NOTHING
+        """, (
+            "gna-lt-500kv",
+            "GNA — LT 500 kV (Base Demo & Referência)",
+            "DEMO-GNA-R0D",
+            "public",
+            hash_password(DEFAULT_GNA_PASSWORD),
+        ))
+    else:
+        cur.execute("""
+        CREATE TABLE IF NOT EXISTS projetos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_slug TEXT UNIQUE NOT NULL,
+            nome_exibicao TEXT NOT NULL,
+            codigo_contrato TEXT,
+            schema_name TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            is_demo INTEGER DEFAULT 0,
+            ativo INTEGER DEFAULT 1,
+            indice_maturidade_base REAL DEFAULT 95.0,
+            criado_em TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """)
+        try:
+            cur.execute("ALTER TABLE projetos ADD COLUMN indice_maturidade_base REAL DEFAULT 95.0")
+        except Exception:
+            pass
+        cur.execute("""
+        INSERT OR IGNORE INTO projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base)
+        VALUES (?, ?, ?, ?, ?, 1, 1, 96.3)
+        """, (
+            "gna-lt-500kv",
+            "GNA — LT 500 kV (Base Demo & Referência)",
+            "DEMO-GNA-R0D",
+            "public",
+            hash_password(DEFAULT_GNA_PASSWORD),
+        ))
+
     conn.commit()
     conn.close()
+
+
+# ============================================================================
+# ENDPOINTS DE AUTENTICAÇÃO SELETIVA POR PROJETO (v2.2)
+# ============================================================================
+
+class LoginProjetoInput(BaseModel):
+    project_slug: str
+    password: str
+
+
+@app.get("/api/auth/projetos-publicos")
+def listar_projetos_publicos():
+    """Lista apenas projetos ativos com metadados públicos (sem password_hash ou schema_name)."""
+    conn = get_db(schema_name="public")
+    cur = conn.cursor()
+    tabela = "public.projetos" if conn._is_pg else "projetos"
+    filtro = "ativo = TRUE" if conn._is_pg else "ativo = 1"
+    cur.execute(f"""
+        SELECT project_slug, nome_exibicao, codigo_contrato, is_demo, COALESCE(indice_maturidade_base, 95.0) AS indice_maturidade_base
+        FROM {tabela}
+        WHERE {filtro}
+        ORDER BY is_demo DESC, id ASC
+    """)
+    rows = [
+        {
+            "project_slug": r["project_slug"],
+            "nome_exibicao": r["nome_exibicao"],
+            "codigo_contrato": r["codigo_contrato"] or "",
+            "is_demo": bool(r["is_demo"]),
+            "indice_maturidade_base": round(float(r["indice_maturidade_base"] or 95.0), 1),
+        }
+        for r in cur.fetchall()
+    ]
+    conn.close()
+    return {"projetos": rows}
+
+
+@app.post("/api/auth/login")
+def autenticar_projeto(payload: LoginProjetoInput):
+    """Autentica no projeto selecionado (senha do projeto ou ADMIN_MASTER_PASSWORD) e emite JWT HS256 (12h)."""
+    slug = (payload.project_slug or "").strip().lower()
+    pwd = payload.password or ""
+    if not slug or not pwd:
+        raise HTTPException(status_code=400, detail="Selecione o projeto e informe a senha de acesso.")
+
+    conn = get_db(schema_name="public")
+    cur = conn.cursor()
+    tabela = "public.projetos" if conn._is_pg else "projetos"
+    filtro = "ativo = TRUE" if conn._is_pg else "ativo = 1"
+    cur.execute(f"""
+        SELECT project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, COALESCE(indice_maturidade_base, 95.0) AS indice_maturidade_base
+        FROM {tabela}
+        WHERE project_slug = ? AND {filtro}
+    """, (slug,))
+    proj = cur.fetchone()
+    conn.close()
+
+    if not proj:
+        raise HTTPException(status_code=404, detail="Projeto não encontrado ou inativo.")
+
+    role = None
+    if hmac.compare_digest(pwd, ADMIN_MASTER_PASSWORD):
+        role = "admin"
+    elif verify_password(pwd, proj["password_hash"]):
+        role = "GESTOR"
+    elif bool(proj["is_demo"]) and hmac.compare_digest(pwd, DEFAULT_GNA_PASSWORD):
+        role = "GESTOR"
+
+    if not role:
+        raise HTTPException(status_code=401, detail="Senha inválida para o projeto selecionado.")
+
+    mat_idx = round(float(proj["indice_maturidade_base"] or 95.0), 1)
+    token_claims = {
+        "sub": proj["project_slug"],
+        "nome_exibicao": proj["nome_exibicao"],
+        "codigo_contrato": proj["codigo_contrato"] or "",
+        "schema_name": _validate_schema_name(proj["schema_name"]),
+        "is_demo": bool(proj["is_demo"]),
+        "indice_maturidade_base": mat_idx,
+        "role": role,
+    }
+    jwt_token = create_jwt_token(token_claims, expires_hours=12)
+    return {
+        "access_token": jwt_token,
+        "token_type": "bearer",
+        "expires_in": 43200,
+        "projeto": {
+            "sub": token_claims["sub"],
+            "project_slug": token_claims["sub"],
+            "nome_exibicao": token_claims["nome_exibicao"],
+            "codigo_contrato": token_claims["codigo_contrato"],
+            "is_demo": token_claims["is_demo"],
+            "indice_maturidade_base": mat_idx,
+            "role": token_claims["role"],
+        }
+    }
+
+
+# ============================================================================
+# FASE 2 v2.2 — PROVISIONAMENTO DE SCHEMAS ISOLADOS & INGESTÃO BRUTA INTELIGENTE
+# ============================================================================
+
+_PROJ_SCHEMA_RE = re.compile(r"^proj_[a-z0-9_]{2,58}$")
+_TABELAS_OPERACIONAIS_CLONE = [
+    "apontamentos_campo",
+    "status_torres",
+    "ordens_producao",
+    "revisoes_baseline",
+    "revisoes_ordem_batalha",
+    "governanca_apontamentos",
+]
+
+
+def provisionar_schema_projeto(schema_name: str) -> Dict[str, Any]:
+    """
+    Provisiona um schema fisicamente isolado (proj_<slug>):
+    - Valida rigorosamente ^[a-z0-9_]+$ com prefixo obrigatório 'proj_'.
+    - Executa CREATE SCHEMA IF NOT EXISTS <schema_name>.
+    - Clona a estrutura vazia (colunas, tipos, defaults, PKs/índices — ZERO dados do GNA)
+      de todas as tabelas operacionais do public (exceto public.projetos).
+    """
+    s = (schema_name or "").strip().lower()
+    if not _PROJ_SCHEMA_RE.match(s) or s == "public":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Schema inválido '{schema_name}'. Deve obedecer ^[a-z0-9_]+$ com prefixo obrigatório 'proj_'."
+        )
+
+    conn = get_db(schema_name="public")
+    cur = conn.cursor()
+    if conn._is_pg:
+        cur.execute(f"CREATE SCHEMA IF NOT EXISTS {s};")
+        for tbl in _TABELAS_OPERACIONAIS_CLONE:
+            cur.execute(
+                f"CREATE TABLE IF NOT EXISTS {s}.{tbl} "
+                f"(LIKE public.{tbl} INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES);"
+            )
+        cur.execute(f"""
+            CREATE TABLE IF NOT EXISTS {s}.projeto_baseline_json (
+                id INTEGER PRIMARY KEY,
+                baseline_json TEXT NOT NULL,
+                updated_at TEXT
+            );
+        """)
+        conn.commit()
+        conn.close()
+        return {"modo": "POSTGRESQL_SCHEMA", "schema_name": s, "tabelas_clonadas": len(_TABELAS_OPERACIONAIS_CLONE) + 1}
+
+    conn.close()
+    # Fallback SQLite local isolado por arquivo em database/schemas/<schema>.db
+    s_conn = get_db(schema_name=s)
+    s_cur = s_conn.cursor()
+    s_cur.execute("""
+    CREATE TABLE IF NOT EXISTS apontamentos_campo (
+        id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, sqlite_local_id TEXT,
+        codigo_projeto TEXT NOT NULL, sequencia INTEGER NOT NULL,
+        fiscal_nome TEXT DEFAULT 'Fiscal de Campo', etapa TEXT NOT NULL,
+        status_reportado TEXT NOT NULL, checklist_json TEXT,
+        latitude_coleta REAL, longitude_coleta REAL, distancia_torre_metros REAL,
+        geofence_valido INTEGER DEFAULT 1, observacao_texto TEXT, transcricao_audio_ia TEXT,
+        nivel_risco_ia TEXT, categoria_problema_ia TEXT, resumo_analise_ia TEXT,
+        data_hora_coleta TEXT, data_hora_sincronizacao TEXT
+    )""")
+    s_cur.execute("""
+    CREATE TABLE IF NOT EXISTS status_torres (
+        codigo_projeto TEXT PRIMARY KEY, sequencia INTEGER NOT NULL,
+        status_fundacao TEXT DEFAULT 'NAO_INICIADO', status_montagem TEXT DEFAULT 'NAO_INICIADO',
+        status_lancamento TEXT DEFAULT 'NAO_INICIADO', criticidade_ia TEXT DEFAULT 'VERDE',
+        ultimo_risco_categoria TEXT DEFAULT 'NENHUM', ultima_observacao TEXT DEFAULT '',
+        torque_medio_instalacao_lbft REAL, updated_at TEXT
+    )""")
+    s_cur.execute("""
+    CREATE TABLE IF NOT EXISTS ordens_producao (
+        id TEXT PRIMARY KEY, numero_ordem TEXT NOT NULL, frente_afetada TEXT NOT NULL,
+        torres_afetadas_json TEXT, risco_detectado_pct REAL NOT NULL, limiar_baseline_pct REAL NOT NULL,
+        motivo_desvio TEXT NOT NULL, acao_corretiva_recomendada TEXT NOT NULL,
+        impacto_estimado_prazo_dias INTEGER, multa_contratual_evitada_brl REAL,
+        status TEXT DEFAULT 'EMITIDA', created_at TEXT
+    )""")
+    s_cur.execute("""
+    CREATE TABLE IF NOT EXISTS revisoes_baseline (
+        versao INTEGER PRIMARY KEY, titulo_revisao TEXT NOT NULL, motivo_revisao TEXT NOT NULL,
+        status TEXT NOT NULL, limiar_risco_toleravel_pct REAL NOT NULL,
+        nova_ordem_batalha_codigo TEXT, created_at TEXT
+    )""")
+    s_cur.execute("""
+    CREATE TABLE IF NOT EXISTS revisoes_ordem_batalha (
+        versao INTEGER PRIMARY KEY, codigo_ordem TEXT NOT NULL, titulo TEXT NOT NULL,
+        status TEXT NOT NULL, ponto_encontro_torre TEXT NOT NULL,
+        frente3_ativa INTEGER DEFAULT 0, frente3_descricao TEXT DEFAULT '',
+        equipes_fundacao INTEGER DEFAULT 4, equipes_montagem INTEGER DEFAULT 5,
+        equipes_lancamento INTEGER DEFAULT 2, meta_fundacao_str TEXT DEFAULT '',
+        meta_montagem_str TEXT DEFAULT '', meta_lancamento_str TEXT DEFAULT '',
+        justificativa TEXT NOT NULL, created_at TEXT
+    )""")
+    s_cur.execute("""
+    CREATE TABLE IF NOT EXISTS governanca_apontamentos (
+        apontamento_id TEXT PRIMARY KEY, status_governanca TEXT NOT NULL,
+        nota_gestor TEXT DEFAULT '', gestor_nome TEXT DEFAULT 'Gestor de Obra', updated_at TEXT
+    )""")
+    s_cur.execute("""
+    CREATE TABLE IF NOT EXISTS projeto_baseline_json (
+        id INTEGER PRIMARY KEY, baseline_json TEXT NOT NULL, updated_at TEXT
+    )""")
+    s_conn.commit()
+    s_conn.close()
+    return {"modo": "SQLITE_SCHEMA_ISOLADO", "schema_name": s, "tabelas_clonadas": len(_TABELAS_OPERACIONAIS_CLONE) + 1}
+
+
+def executar_migracoes_multi_schema(sql_statements: List[str]) -> Dict[str, Any]:
+    """
+    Aplica evoluções estruturais idempotentes (IF NOT EXISTS) em laço sobre todos
+    os schemas ativos cadastrados em public.projetos (governança para v2.3+).
+    """
+    conn_cat = get_db(schema_name="public")
+    cur_cat = conn_cat.cursor()
+    tabela = "public.projetos" if conn_cat._is_pg else "projetos"
+    filtro = "ativo = TRUE" if conn_cat._is_pg else "ativo = 1"
+    cur_cat.execute(f"SELECT project_slug, schema_name FROM {tabela} WHERE {filtro} ORDER BY id ASC")
+    schemas = [(r["project_slug"], _validate_schema_name(r["schema_name"])) for r in cur_cat.fetchall()]
+    conn_cat.close()
+
+    relatorio = []
+    for slug, sch in schemas:
+        c = get_db(schema_name=sch)
+        cur = c.cursor()
+        aplicadas = 0
+        for stmt in sql_statements:
+            s_clean = (stmt or "").strip()
+            if s_clean:
+                cur.execute(s_clean)
+                aplicadas += 1
+        c.commit()
+        c.close()
+        relatorio.append({"project_slug": slug, "schema_name": sch, "statements_aplicados": aplicadas})
+    return {"schemas_migrados": len(relatorio), "detalhes": relatorio}
+
+
+def _popular_dados_iniciais_schema_projeto(
+    schema_name: str,
+    bl_data: Dict[str, Any],
+    status_iniciais: Optional[List[tuple]] = None
+):
+    """Popula baseline_json, status_torres, revisoes_baseline e OB-001 estritamente dentro de SET LOCAL search_path TO <schema>, public."""
+    now_iso = datetime.datetime.now().isoformat()
+    conn = get_db(schema_name=schema_name)
+    cur = conn.cursor()
+
+    cur.execute("DELETE FROM projeto_baseline_json WHERE id = 1")
+    cur.execute(
+        "INSERT INTO projeto_baseline_json (id, baseline_json, updated_at) VALUES (1, ?, ?)",
+        (json.dumps(bl_data, ensure_ascii=False), now_iso)
+    )
+
+    if schema_name != "public":
+        cur.execute("DELETE FROM status_torres")
+        cur.execute("DELETE FROM revisoes_baseline")
+        cur.execute("DELETE FROM revisoes_ordem_batalha")
+
+    st_map = {cod: (sf, sm, sl) for (cod, sf, sm, sl) in (status_iniciais or [])}
+    batch_torres = []
+    cods_seen = set()
+    for idx_t, est in enumerate(bl_data.get("estruturas", []), start=1):
+        cod_base = str(est.get("codigo_projeto") or f"T-{idx_t:03d}").strip()[:48]
+        cod = cod_base
+        suf = 2
+        while cod.upper() in cods_seen:
+            cod = f"{cod_base}-{suf}"[:48]
+            suf += 1
+        cods_seen.add(cod.upper())
+        sf, sm, sl = st_map.get(cod, ("NAO_INICIADO", "NAO_INICIADO", "NAO_INICIADO"))
+        seq_val = int(est.get("sequencia") or idx_t)
+        batch_torres.append((cod, seq_val, sf, sm, sl, "VERDE", now_iso))
+
+    if batch_torres:
+        if conn._is_pg:
+            cur.executemany("""
+                INSERT INTO status_torres (codigo_projeto, sequencia, status_fundacao, status_montagem, status_lancamento, criticidade_ia, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (codigo_projeto) DO UPDATE SET
+                    sequencia = EXCLUDED.sequencia,
+                    status_fundacao = EXCLUDED.status_fundacao,
+                    status_montagem = EXCLUDED.status_montagem,
+                    status_lancamento = EXCLUDED.status_lancamento,
+                    updated_at = EXCLUDED.updated_at
+            """, batch_torres)
+        else:
+            cur.executemany("""
+                INSERT OR REPLACE INTO status_torres (codigo_projeto, sequencia, status_fundacao, status_montagem, status_lancamento, criticidade_ia, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, batch_torres)
+
+    bm = bl_data.get("baseline_metadata", {})
+    cur.execute("""
+        INSERT INTO revisoes_baseline (versao, titulo_revisao, motivo_revisao, status, limiar_risco_toleravel_pct, nova_ordem_batalha_codigo, created_at)
+        VALUES (1, ?, ?, 'ATIVA', ?, 'OB-001', ?)
+    """, (
+        bm.get("titulo_revisao", "Baseline V1"),
+        bm.get("motivo_revisao", "Carga inicial"),
+        float(bm.get("limiar_risco_toleravel_pct", 4.5)),
+        now_iso
+    ))
+
+    ob = bl_data.get("ordem_batalha_inicial", {})
+    cur.execute("""
+        INSERT INTO revisoes_ordem_batalha (
+            versao, codigo_ordem, titulo, status, ponto_encontro_torre,
+            frente3_ativa, frente3_descricao, equipes_fundacao, equipes_montagem, equipes_lancamento,
+            meta_fundacao_str, meta_montagem_str, meta_lancamento_str, justificativa, created_at
+        ) VALUES (1, 'OB-001', ?, 'VIGENTE', ?, 0, '', 3, 4, 2, 'Meta paramétrica inicial', 'Meta paramétrica inicial', 'Meta paramétrica inicial', 'OB-001 gerada no provisionamento do projeto.', ?)
+    """, (
+        ob.get("titulo", "Ordem de Batalha Inicial OB-001"),
+        ob.get("ponto_encontro_torre", "1/1"),
+        now_iso
+    ))
+
+    conn.commit()
+    conn.close()
+
+
+class ArquivoBrutoItem(BaseModel):
+    nome: str
+    conteudo_b64: str
+
+
+class AnalisarBrutoInput(BaseModel):
+    nome_exibicao: str
+    codigo_contrato: str = ""
+    project_slug: str = ""
+    senha_projeto: str = ""
+    # Novo formato multi-fonte (aceita .mpp, .xml, .xlsx, .xls, .csv, .kmz, .kml, .pdf simultaneamente)
+    arquivos: Optional[List[ArquivoBrutoItem]] = None
+    # Retrocompatibilidade com formato anterior de 2 campos
+    arquivo_mpp_nome: Optional[str] = None
+    arquivo_mpp_b64: Optional[str] = None
+    arquivo_lista_nome: Optional[str] = None
+    arquivo_lista_b64: Optional[str] = None
+
+
+class ConfirmarProjetoInput(BaseModel):
+    nome_exibicao: str
+    codigo_contrato: str
+    project_slug: str
+    senha_projeto: str
+    data_inicio_bl: str
+    data_fim_bl: str
+    capex_brl: float
+    indice_maturidade_base: float = 0.0
+    pacotes_eap: List[Dict[str, Any]]
+    estruturas: List[Dict[str, Any]]
+    alertas_auditoria: Optional[List[Dict[str, Any]]] = []
+
+
+class CriarSandboxInput(BaseModel):
+    nome_exibicao: str = "LT 230 kV Sandbox Isolado (Teste v2.2)"
+    codigo_contrato: str = "SBX-230KV-2026"
+    project_slug: str = "sandbox-teste-230kv"
+    senha_projeto: str = "sandbox2026"
+
+
+class TrocarProjetoInput(BaseModel):
+    project_slug: str
+
+
+@app.post("/api/auth/trocar-projeto")
+@app.post("/api/auth/switch-project")
+def trocar_projeto_master(payload: TrocarProjetoInput, admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
+    """Permite ao perfil admin (Master) alternar rapidamente entre projetos sem redigitar a senha master."""
+    slug = (payload.project_slug or "").strip().lower()
+    conn = get_db(schema_name="public")
+    cur = conn.cursor()
+    tabela = "public.projetos" if conn._is_pg else "projetos"
+    filtro = "ativo = TRUE" if conn._is_pg else "ativo = 1"
+    cur.execute(f"SELECT project_slug, nome_exibicao, codigo_contrato, schema_name, is_demo, COALESCE(indice_maturidade_base, 95.0) AS indice_maturidade_base FROM {tabela} WHERE project_slug = ? AND {filtro}", (slug,))
+    proj = cur.fetchone()
+    conn.close()
+    if not proj:
+        raise HTTPException(status_code=404, detail="Projeto não encontrado ou inativo.")
+    mat_idx = round(float(proj["indice_maturidade_base"] or 95.0), 1)
+    token_claims = {
+        "sub": proj["project_slug"],
+        "nome_exibicao": proj["nome_exibicao"],
+        "codigo_contrato": proj["codigo_contrato"] or "",
+        "schema_name": _validate_schema_name(proj["schema_name"]),
+        "is_demo": bool(proj["is_demo"]),
+        "indice_maturidade_base": mat_idx,
+        "role": "admin",
+    }
+    return {
+        "access_token": create_jwt_token(token_claims, expires_hours=12),
+        "token_type": "bearer",
+        "expires_in": 43200,
+        "projeto": {
+            "sub": token_claims["sub"],
+            "project_slug": token_claims["sub"],
+            "nome_exibicao": token_claims["nome_exibicao"],
+            "codigo_contrato": token_claims["codigo_contrato"],
+            "is_demo": token_claims["is_demo"],
+            "indice_maturidade_base": mat_idx,
+            "role": "admin",
+        }
+    }
+
+
+@app.post("/api/admin/projetos/analisar-bruto")
+def analisar_projeto_bruto_pre_voo(payload: AnalisarBrutoInput, admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
+    """
+    Etapa 1 (Dry-Run / Pré-Voo Multi-Fonte):
+    Aceita múltiplos arquivos brutos simultâneos (.mpp, .xml, .xlsx, .xls, .csv, .kmz, .kml, .pdf),
+    cruza e consolida todas as informações sem gravar no banco.
+    """
+    pacote_arquivos = []
+    if payload.arquivos:
+        for item in payload.arquivos:
+            try:
+                raw = base64.b64decode(item.conteudo_b64.split(",")[-1])
+                pacote_arquivos.append((item.nome, raw))
+            except Exception:
+                raise HTTPException(status_code=400, detail=f"Arquivo '{item.nome}' inválido (base64 corrompido).")
+
+    if payload.arquivo_mpp_b64 and payload.arquivo_mpp_nome:
+        try:
+            pacote_arquivos.append((payload.arquivo_mpp_nome, base64.b64decode(payload.arquivo_mpp_b64.split(",")[-1])))
+        except Exception:
+            raise HTTPException(status_code=400, detail="Arquivo .mpp/.xml inválido (base64 corrompido).")
+
+    if payload.arquivo_lista_b64 and payload.arquivo_lista_nome:
+        try:
+            pacote_arquivos.append((payload.arquivo_lista_nome, base64.b64decode(payload.arquivo_lista_b64.split(",")[-1])))
+        except Exception:
+            raise HTTPException(status_code=400, detail="Planilha de Lista de Construção inválida.")
+
+    if not pacote_arquivos:
+        raise HTTPException(status_code=400, detail="Envie pelo menos um arquivo bruto (.mpp, .xml, .xlsx, .csv, .kmz, .kml ou .pdf).")
+
+    return analisar_pacote_multi_fonte_pre_voo(
+        nome_exibicao=payload.nome_exibicao,
+        codigo_contrato=payload.codigo_contrato,
+        project_slug=payload.project_slug,
+        arquivos=pacote_arquivos,
+    )
+
+
+def _limpar_projeto_incompleto(slug: str, schema_name: str):
+    """Rollback seguro de projeto/schema não-demo em caso de erro ou registro órfão (protege public e gna-lt-500kv)."""
+    if not slug or slug == "gna-lt-500kv" or not schema_name or schema_name == "public":
+        return
+    if not _PROJ_SCHEMA_RE.match(schema_name):
+        return
+    try:
+        conn_rb = get_db(schema_name="public")
+        cur_rb = conn_rb.cursor()
+        if conn_rb._is_pg:
+            cur_rb.execute(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE')
+            cur_rb.execute("DELETE FROM public.projetos WHERE project_slug = ? AND is_demo = FALSE", (slug,))
+        else:
+            cur_rb.execute("DELETE FROM projetos WHERE project_slug = ? AND is_demo = 0", (slug,))
+            db_path = _sqlite_path_for_schema(schema_name)
+            if os.path.exists(db_path):
+                try:
+                    os.remove(db_path)
+                except Exception:
+                    pass
+        conn_rb.commit()
+        conn_rb.close()
+    except Exception:
+        pass
+
+
+def _projeto_eh_orfao_ou_parcial(schema_name: str) -> bool:
+    """Detecta se um registro em public.projetos está órfão (sem schema ou sem baseline_json gravada)."""
+    if not schema_name or schema_name == "public" or not _PROJ_SCHEMA_RE.match(schema_name):
+        return False
+    conn_chk = get_db(schema_name="public")
+    try:
+        cur_chk = conn_chk.cursor()
+        if conn_chk._is_pg:
+            cur_chk.execute("SELECT 1 FROM information_schema.schemata WHERE schema_name = ?", (schema_name,))
+            if not cur_chk.fetchone():
+                return True
+            cur_chk.execute(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = ? AND table_name = 'projeto_baseline_json'",
+                (schema_name,)
+            )
+            if not cur_chk.fetchone():
+                return True
+            cur_chk.execute(f'SELECT COUNT(*) AS qtd FROM "{schema_name}".projeto_baseline_json WHERE id = 1')
+            row = cur_chk.fetchone()
+            return (row["qtd"] if row else 0) == 0
+        else:
+            db_path = _sqlite_path_for_schema(schema_name)
+            return not os.path.exists(db_path)
+    except Exception:
+        return True
+    finally:
+        conn_chk.close()
+
+
+@app.post("/api/admin/projetos/confirmar")
+def confirmar_e_provisionar_projeto(payload: ConfirmarProjetoInput, admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
+    """Etapa 2: Registra em public.projetos, provisiona schema isolado proj_<slug> e popula baseline inicial com rollback atômico."""
+    slug = re.sub(r"[^a-z0-9-]+", "-", (payload.project_slug or "").strip().lower()).strip("-")
+    if not slug or slug == "gna-lt-500kv":
+        raise HTTPException(status_code=400, detail="Slug inválido ou reservado.")
+    schema_name = "proj_" + re.sub(r"[^a-z0-9]+", "_", slug).strip("_")[:52]
+    if not _PROJ_SCHEMA_RE.match(schema_name):
+        raise HTTPException(status_code=400, detail=f"Schema derivado inválido: {schema_name}")
+    if len((payload.senha_projeto or "").strip()) < 4:
+        raise HTTPException(status_code=400, detail="Informe uma senha de projeto com pelo menos 4 caracteres.")
+    if not payload.pacotes_eap:
+        raise HTTPException(
+            status_code=400,
+            detail="Cronograma exige exportação do MS Project em Formato XML (*.xml) ou Pasta de Trabalho do Excel (*.xlsx) (Arquivo > Salvar Como)."
+        )
+
+    conn_cat = get_db(schema_name="public")
+    cur_cat = conn_cat.cursor()
+    tabela = "public.projetos" if conn_cat._is_pg else "projetos"
+    cur_cat.execute(f"SELECT id, project_slug, schema_name, is_demo FROM {tabela} WHERE project_slug = ? OR schema_name = ?", (slug, schema_name))
+    existente = cur_cat.fetchone()
+    if existente:
+        is_demo_ex = bool(existente["is_demo"])
+        sch_ex = existente["schema_name"]
+        slug_ex = existente["project_slug"]
+        conn_cat.close()
+        if not is_demo_ex and sch_ex != "public" and _projeto_eh_orfao_ou_parcial(sch_ex):
+            _limpar_projeto_incompleto(slug_ex, sch_ex)
+        else:
+            raise HTTPException(status_code=409, detail=f"Já existe um projeto cadastrado com slug '{slug}' ou schema '{schema_name}'. Exclua-o primeiro ou utilize outro slug.")
+    else:
+        conn_cat.close()
+
+    try:
+        bl_data = construir_baseline_completa_projeto(
+            nome_exibicao=payload.nome_exibicao,
+            codigo_contrato=payload.codigo_contrato,
+            project_slug=slug,
+            data_inicio_bl=payload.data_inicio_bl,
+            data_fim_bl=payload.data_fim_bl,
+            capex_brl=float(payload.capex_brl or 0.0),
+            pacotes_eap=payload.pacotes_eap,
+            estruturas=payload.estruturas,
+            alertas_auditoria=payload.alertas_auditoria,
+        )
+
+        mat_val = round(max(0.0, min(100.0, float(payload.indice_maturidade_base or 0.0))), 1)
+        conn_ins = get_db(schema_name="public")
+        cur_ins = conn_ins.cursor()
+        if conn_ins._is_pg:
+            cur_ins.execute(
+                "INSERT INTO public.projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base) VALUES (?, ?, ?, ?, ?, FALSE, TRUE, ?)",
+                (slug, payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), schema_name, hash_password(payload.senha_projeto.strip()), mat_val)
+            )
+        else:
+            cur_ins.execute(
+                "INSERT INTO projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo, indice_maturidade_base) VALUES (?, ?, ?, ?, ?, 0, 1, ?)",
+                (slug, payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), schema_name, hash_password(payload.senha_projeto.strip()), mat_val)
+            )
+        conn_ins.commit()
+        conn_ins.close()
+
+        prov = provisionar_schema_projeto(schema_name)
+        _popular_dados_iniciais_schema_projeto(schema_name, bl_data)
+    except HTTPException:
+        _limpar_projeto_incompleto(slug, schema_name)
+        raise
+    except Exception as exc:
+        _limpar_projeto_incompleto(slug, schema_name)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Falha ao provisionar projeto '{slug}' (rollback automático executado): {type(exc).__name__}: {exc}"
+        )
+
+    new_claims = {
+        "sub": slug,
+        "nome_exibicao": payload.nome_exibicao.strip(),
+        "codigo_contrato": payload.codigo_contrato.strip(),
+        "schema_name": schema_name,
+        "is_demo": False,
+        "indice_maturidade_base": mat_val,
+        "role": "admin",
+    }
+    new_token = create_jwt_token(new_claims, expires_hours=12)
+
+    return {
+        "sucesso": True,
+        "project_slug": slug,
+        "schema_name": schema_name,
+        "nome_exibicao": payload.nome_exibicao.strip(),
+        "codigo_contrato": payload.codigo_contrato.strip(),
+        "indice_maturidade_base": mat_val,
+        "access_token": new_token,
+        "token_type": "bearer",
+        "projeto": {
+            "sub": slug,
+            "project_slug": slug,
+            "nome_exibicao": payload.nome_exibicao.strip(),
+            "codigo_contrato": payload.codigo_contrato.strip(),
+            "is_demo": False,
+            "indice_maturidade_base": mat_val,
+            "role": "admin",
+        },
+        "provisionamento": prov,
+    }
+
+
+@app.post("/api/admin/projetos/criar-sandbox-teste")
+def criar_projeto_sandbox_teste(payload: CriarSandboxInput = Body(default=CriarSandboxInput()), admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
+    """Provisiona um projeto sintético isolado (30 torres, LT 230 kV) para validação de isolamento entre schemas."""
+    slug = re.sub(r"[^a-z0-9-]+", "-", (payload.project_slug or "sandbox-teste-230kv").strip().lower()).strip("-")
+    if slug == "gna-lt-500kv":
+        raise HTTPException(status_code=403, detail="Slug reservado para a Base Demo GNA.")
+    schema_name = "proj_" + re.sub(r"[^a-z0-9]+", "_", slug).strip("_")[:52]
+
+    bl_data, status_iniciais = gerar_projeto_sandbox_sintetico(
+        nome_exibicao=payload.nome_exibicao,
+        codigo_contrato=payload.codigo_contrato,
+        project_slug=slug,
+    )
+
+    conn_cat = get_db(schema_name="public")
+    cur_cat = conn_cat.cursor()
+    tabela = "public.projetos" if conn_cat._is_pg else "projetos"
+    cur_cat.execute(f"SELECT id FROM {tabela} WHERE project_slug = ?", (slug,))
+    if cur_cat.fetchone():
+        conn_cat.close()
+        raise HTTPException(status_code=409, detail=f"O sandbox '{slug}' já existe. Exclua-o antes de recriar ou use outro slug.")
+
+    if conn_cat._is_pg:
+        cur_cat.execute(
+            "INSERT INTO public.projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo) VALUES (?, ?, ?, ?, ?, FALSE, TRUE)",
+            (slug, payload.nome_exibicao, payload.codigo_contrato, schema_name, hash_password(payload.senha_projeto))
+        )
+    else:
+        cur_cat.execute(
+            "INSERT INTO projetos (project_slug, nome_exibicao, codigo_contrato, schema_name, password_hash, is_demo, ativo) VALUES (?, ?, ?, ?, ?, 0, 1)",
+            (slug, payload.nome_exibicao, payload.codigo_contrato, schema_name, hash_password(payload.senha_projeto))
+        )
+    conn_cat.commit()
+    conn_cat.close()
+
+    prov = provisionar_schema_projeto(schema_name)
+    _popular_dados_iniciais_schema_projeto(schema_name, bl_data, status_iniciais=status_iniciais)
+
+    sbx_claims = {
+        "sub": slug,
+        "nome_exibicao": payload.nome_exibicao,
+        "codigo_contrato": payload.codigo_contrato,
+        "schema_name": schema_name,
+        "is_demo": False,
+        "indice_maturidade_base": 90.0,
+        "role": "admin",
+    }
+    sbx_token = create_jwt_token(sbx_claims, expires_hours=12)
+
+    return {
+        "sucesso": True,
+        "project_slug": slug,
+        "schema_name": schema_name,
+        "nome_exibicao": payload.nome_exibicao,
+        "codigo_contrato": payload.codigo_contrato,
+        "senha_acesso": payload.senha_projeto,
+        "access_token": sbx_token,
+        "token_type": "bearer",
+        "projeto": {
+            "sub": slug,
+            "project_slug": slug,
+            "nome_exibicao": payload.nome_exibicao,
+            "codigo_contrato": payload.codigo_contrato,
+            "is_demo": False,
+            "indice_maturidade_base": 90.0,
+            "role": "admin",
+        },
+        "provisionamento": prov,
+    }
+
+
+@app.post("/api/admin/projetos/{project_slug}/re-sincronizar")
+def re_sincronizar_projeto_isolado(project_slug: str, payload: ConfirmarProjetoInput, admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
+    """Re-sincroniza baseline, pacotes EAP e torres de um projeto já provisionado (bloqueia public e gna-lt-500kv)."""
+    slug = re.sub(r"[^a-z0-9-]+", "-", (project_slug or "").strip().lower()).strip("-")
+    if not slug or slug == "gna-lt-500kv":
+        raise HTTPException(status_code=403, detail="A Base Demo GNA (schema public) é somente leitura e não pode ser re-sincronizada.")
+
+    conn_cat = get_db(schema_name="public")
+    cur_cat = conn_cat.cursor()
+    tabela = "public.projetos" if conn_cat._is_pg else "projetos"
+    cur_cat.execute(f"SELECT id, schema_name, is_demo FROM {tabela} WHERE project_slug = ?", (slug,))
+    row = cur_cat.fetchone()
+    if not row:
+        conn_cat.close()
+        raise HTTPException(status_code=404, detail=f"Projeto '{slug}' não encontrado.")
+    if row["is_demo"] or row["schema_name"] == "public":
+        conn_cat.close()
+        raise HTTPException(status_code=403, detail="Schema public/demo protegido.")
+    schema_name = _validate_schema_name(row["schema_name"])
+
+    bl_data = construir_baseline_completa_projeto(
+        nome_exibicao=payload.nome_exibicao.strip(),
+        codigo_contrato=payload.codigo_contrato.strip(),
+        project_slug=slug,
+        data_inicio_bl=payload.data_inicio_bl,
+        data_fim_bl=payload.data_fim_bl,
+        capex_brl=float(payload.capex_brl),
+        pacotes_eap=payload.pacotes_eap,
+        estruturas=payload.estruturas,
+        alertas_auditoria=payload.alertas_auditoria,
+    )
+
+    mat_val = round(max(0.0, min(100.0, float(payload.indice_maturidade_base or 0.0))), 1)
+    cur_cat.execute(
+        f"UPDATE {tabela} SET nome_exibicao = ?, codigo_contrato = ?, indice_maturidade_base = ? WHERE project_slug = ?",
+        (payload.nome_exibicao.strip(), payload.codigo_contrato.strip(), mat_val, slug)
+    )
+    conn_cat.commit()
+    conn_cat.close()
+
+    _popular_dados_iniciais_schema_projeto(schema_name, bl_data)
+    return {
+        "sucesso": True,
+        "project_slug": slug,
+        "schema_name": schema_name,
+        "total_torres": len(bl_data.get("estruturas", [])),
+        "total_pacotes": len(bl_data.get("pacotes_vinculados", [])),
+        "indice_maturidade_base": mat_val,
+    }
+
+
+@app.delete("/api/admin/projetos/{project_slug}")
+def remover_projeto_isolado(project_slug: str, admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
+    """Remove um projeto provisionado e executa DROP SCHEMA proj_... CASCADE, bloqueando public e gna-lt-500kv."""
+    slug = (project_slug or "").strip().lower()
+    if slug in ("gna-lt-500kv", "public") or not slug:
+        raise HTTPException(status_code=403, detail="Operação bloqueada: a Base Demo GNA (schema public) é protegida e não pode ser removida.")
+
+    conn_cat = get_db(schema_name="public")
+    cur_cat = conn_cat.cursor()
+    tabela = "public.projetos" if conn_cat._is_pg else "projetos"
+    cur_cat.execute(f"SELECT project_slug, schema_name, is_demo FROM {tabela} WHERE project_slug = ?", (slug,))
+    proj = cur_cat.fetchone()
+    if not proj:
+        conn_cat.close()
+        raise HTTPException(status_code=404, detail=f"Projeto '{slug}' não encontrado.")
+
+    schema_name = _validate_schema_name(proj["schema_name"])
+    if schema_name == "public" or bool(proj["is_demo"]) or not _PROJ_SCHEMA_RE.match(schema_name):
+        conn_cat.close()
+        raise HTTPException(status_code=403, detail="Operação bloqueada: schema protegido (public / Base Demo).")
+
+    if conn_cat._is_pg:
+        cur_cat.execute(f"DROP SCHEMA IF EXISTS {schema_name} CASCADE;")
+        cur_cat.execute("DELETE FROM public.projetos WHERE project_slug = ?", (slug,))
+        conn_cat.commit()
+        conn_cat.close()
+    else:
+        cur_cat.execute("DELETE FROM projetos WHERE project_slug = ?", (slug,))
+        conn_cat.commit()
+        conn_cat.close()
+        db_path = os.path.join(DB_DIR, "schemas", f"{schema_name}.db")
+        if os.path.exists(db_path):
+            try:
+                os.remove(db_path)
+            except Exception:
+                pass
+
+    return {"sucesso": True, "project_slug_removido": slug, "schema_removido": schema_name}
 
 
 @app.on_event("startup")
@@ -382,13 +1367,22 @@ def classificar_relatorio_campo_ia(texto: str, torre_info: dict, etapa: str, che
 # ============================================================================
 
 @app.get("/api/cockpit")
-def obter_cockpit_gestor():
+def obter_cockpit_gestor(db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Retorna todos os dados consolidados para o Cockpit do Gestor: Baseline, Torres Georreferenciadas, Avanço dos Pacotes, EVA (PV/EV/SPI) e Ordens."""
-    with open(BASELINE_JSON_PATH, "r", encoding="utf-8") as f:
-        bl_data = json.load(f)
-
-    conn = get_db()
+    schema_ativo = db_ctx.get("schema_name", "public")
+    conn = get_db(schema_name=schema_ativo)
     cur = conn.cursor()
+
+    if schema_ativo == "public":
+        with open(BASELINE_JSON_PATH, "r", encoding="utf-8") as f:
+            bl_data = json.load(f)
+    else:
+        cur.execute("SELECT baseline_json FROM projeto_baseline_json WHERE id = 1")
+        row_bl = cur.fetchone()
+        if not row_bl:
+            conn.close()
+            raise HTTPException(status_code=500, detail=f"Baseline não inicializada no schema {schema_ativo}.")
+        bl_data = json.loads(row_bl["baseline_json"])
 
     # Mapear status atuais das torres
     cur.execute("SELECT * FROM status_torres")
@@ -677,11 +1671,21 @@ def obter_cockpit_gestor():
     desvio_p80_pct = mc_resultado["percentis"]["P80"]["desvio_prazo_pct"]
     meta_planejada_pct = round(min(100.0, avanco_fisico_global_pct / max(0.50, spi_p80)), 2) if avanco_fisico_global_pct > 0 else round(desvio_p80_pct, 2)
 
-    curva_s_data = gerar_curva_s_eva(
-        pacotes_calculados=pacotes_calculados,
-        mc_resultado=mc_resultado,
-        avanco_global_pct=avanco_fisico_global_pct
-    )
+    if schema_ativo == "public":
+        curva_s_data = gerar_curva_s_eva(
+            pacotes_calculados=pacotes_calculados,
+            mc_resultado=mc_resultado,
+            avanco_global_pct=avanco_fisico_global_pct
+        )
+    else:
+        curva_s_data = gerar_curva_s_dinamica_projeto(
+            pacotes_calculados=pacotes_calculados,
+            mc_resultado=mc_resultado,
+            avanco_global_pct=avanco_fisico_global_pct,
+            data_inicio_bl=bl_data["resumo_executivo"].get("data_inicio_obra", "2024-01-01"),
+            data_fim_bl=bl_data["resumo_executivo"].get("data_termino_prevista", "2024-12-31"),
+            capex_total_brl=float(bl_data["resumo_executivo"].get("preco_contratual_epc_brl") or pv_total_brl or 1.0),
+        )
 
     # Quadro Resumo "Produtividade Baseline vs. Real por Disciplina" (para Aba 1 e Aba 2)
     tab_param = bl_data.get("tabela_produtividade_parametrica", [])
@@ -772,7 +1776,14 @@ def obter_cockpit_gestor():
         "pacotes_cronograma": pacotes_calculados,
         "todas_tarefas_cronograma": bl_data.get("todas_tarefas_cronograma", []),
         "estruturas": estruturas_enriquecidas,
-        "apontamentos_recentes": apontamentos_recentes
+        "apontamentos_recentes": apontamentos_recentes,
+        "projeto_ativo": {
+            "project_slug": db_ctx["project"].get("sub", "gna-lt-500kv"),
+            "nome_exibicao": db_ctx["project"].get("nome_exibicao", "GNA — LT 500 kV (Base Demo & Referência)"),
+            "codigo_contrato": db_ctx["project"].get("codigo_contrato", "DEMO-GNA-R0D"),
+            "is_demo": bool(db_ctx["project"].get("is_demo", True)),
+            "role": db_ctx["project"].get("role", "GESTOR")
+        }
     }
 
 
@@ -996,7 +2007,7 @@ def sincronizar_apontamento_campo(payload: ApontamentoInput):
 
 
 @app.post("/api/simulacao/historico-35-torres")
-def executar_simulacao_historica(cenario: str = Body("FASE_EXECUCAO_CRITICA", embed=True)):
+def executar_simulacao_historica(cenario: str = Body("FASE_EXECUCAO_CRITICA", embed=True), db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """
     O "Teste de Fogo" do Roadmap:
     Simula a evolução real da construção da LT 500 kV UTE GNA II - SE Campos 2 alimentando os apontamentos de campo
@@ -1150,7 +2161,7 @@ class RevisaoBaselineInput(BaseModel):
 
 
 @app.post("/api/baseline/revisar")
-def criar_revisao_baseline(payload: RevisaoBaselineInput):
+def criar_revisao_baseline(payload: RevisaoBaselineInput, db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Permite ao Gestor registrar uma Revisão de Baseline (por aditivo contratual ou revisão de engenharia) e emitir nova Ordem de Batalha."""
     conn = get_db()
     cur = conn.cursor()
@@ -1179,7 +2190,7 @@ def criar_revisao_baseline(payload: RevisaoBaselineInput):
 
 
 @app.post("/api/ordens-producao/{ordem_id}/aprovar")
-def aprovar_ordem_producao(ordem_id: str):
+def aprovar_ordem_producao(ordem_id: str, db_ctx: Dict[str, Any] = Depends(get_db_context)):
     conn = get_db()
     cur = conn.cursor()
     cur.execute("UPDATE ordens_producao SET status = 'APROVADA_GESTOR' WHERE id = ?", (ordem_id,))
@@ -1216,14 +2227,14 @@ class WhatIfSimulacaoInput(BaseModel):
 
 
 @app.post("/api/what-if/simular")
-def simular_cenario_what_if(payload: WhatIfSimulacaoInput):
+def simular_cenario_what_if(payload: WhatIfSimulacaoInput, db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """
     Endpoint 100% STATELESS (Sandbox):
     - Lê o estado oficial atual em modo somente leitura (sem qualquer INSERT/UPDATE/DELETE).
     - Executa copy.deepcopy() obrigatório sobre estruturas, pacotes e Monte Carlo oficiais.
     - Roda 1.000 iterações de Monte Carlo sobre o clone em memória e descarta o clone ao responder.
     """
-    estado_oficial = obter_cockpit_gestor()
+    estado_oficial = obter_cockpit_gestor(db_ctx=db_ctx)
 
     estruturas_clone = copy.deepcopy(estado_oficial["estruturas"])
     pacotes_clone = copy.deepcopy(estado_oficial["pacotes_cronograma"])
@@ -1272,7 +2283,7 @@ class RevisaoOrdemBatalhaInput(BaseModel):
 
 
 @app.post("/api/ordem-batalha/revisar")
-def criar_revisao_ordem_batalha(payload: RevisaoOrdemBatalhaInput):
+def criar_revisao_ordem_batalha(payload: RevisaoOrdemBatalhaInput, db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Registra uma nova versão auditável da Ordem de Batalha (OB-002, OB-003...) e arquiva a anterior como SUBSTITUÍDA."""
     conn = get_db()
     cur = conn.cursor()
@@ -1300,7 +2311,7 @@ def criar_revisao_ordem_batalha(payload: RevisaoOrdemBatalhaInput):
 
 
 @app.post("/api/ordem-batalha/restaurar-ob001")
-def restaurar_ordem_batalha_inicial():
+def restaurar_ordem_batalha_inicial(db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Restaura a Ordem de Batalha original OB-001 como VIGENTE (limpando revisões de teste posteriores)."""
     conn = get_db()
     cur = conn.cursor()
@@ -1317,7 +2328,7 @@ class GovernancaApontamentoInput(BaseModel):
 
 
 @app.post("/api/campo/apontamento/{apontamento_id}/governanca")
-def registrar_governanca_apontamento(apontamento_id: str, payload: GovernancaApontamentoInput):
+def registrar_governanca_apontamento(apontamento_id: str, payload: GovernancaApontamentoInput, db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Permite ao Gestor Homologar ou Solicitar Re-vistoria de um formulário enviado pelo fiscal."""
     conn = get_db()
     cur = conn.cursor()
@@ -1341,7 +2352,7 @@ def registrar_governanca_apontamento(apontamento_id: str, payload: GovernancaApo
 
 
 @app.get("/api/campo/log-csv")
-def exportar_log_fiscalizacao_csv():
+def exportar_log_fiscalizacao_csv(db_ctx: Dict[str, Any] = Depends(get_db_context)):
     """Exporta o log auditável completo dos envios de campo dos fiscais em formato CSV (compatível com Excel)."""
     import csv
     import io
