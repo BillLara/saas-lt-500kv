@@ -85,6 +85,106 @@
     </div>
   </div>
 
+  <!-- MODAL WIZARD MASTER: + NOVO PROJETO & CONFERÊNCIA PRÉ-VOO (v2.2 FASE 2) -->
+  <div id="modal-wizard-novo-projeto" class="hidden fixed inset-0 z-[10001] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass border border-emerald-500/45 rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-xs">
+      <div class="px-6 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Gestão de Portfólio Master • Provisionamento Isolado</span>
+          <h3 id="wiz-titulo-etapa" class="text-base font-extrabold text-white mt-1">Passo 1 de 2 — Identificação &amp; Carga Bruta de Arquivos</h3>
+        </div>
+        <button type="button" onclick="fecharWizardNovoProjeto()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-700 font-bold">✕ Fechar</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto flex-1 space-y-4">
+        <div id="wiz-msg-erro" class="hidden p-3 rounded-xl bg-rose-950/60 border border-rose-500/50 text-rose-300 font-semibold"></div>
+
+        <!-- PASSO 1: IDENTIFICAÇÃO & CARGA BRUTA -->
+        <div id="wiz-step-1" class="space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1">Nome do Empreendimento *</label>
+              <input type="text" id="wiz-nome" oninput="autoPreencherSlugWizard()" placeholder="Ex: LT 230 kV SE Vitória – SE Serra" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-semibold" />
+            </div>
+            <div>
+              <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1">Código do Contrato *</label>
+              <input type="text" id="wiz-contrato" placeholder="Ex: EPC-230KV-2026" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-cyan-300 font-mono font-bold" />
+            </div>
+            <div>
+              <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1">Slug do Projeto (gera schema proj_&lt;slug&gt;) *</label>
+              <input type="text" id="wiz-slug" placeholder="ex: lt-230kv-vitoria" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-emerald-300 font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-300 font-bold uppercase text-[10px] mb-1">Senha de Acesso da Obra *</label>
+              <input type="password" id="wiz-senha" placeholder="Mínimo 4 caracteres" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-slate-800">
+            <div class="p-3.5 rounded-xl bg-slate-950/80 border border-sky-500/40 space-y-2">
+              <label class="block text-sky-300 font-bold uppercase text-[10px]">1. Cronograma Bruto (.mpp ou .xml MS Project) *</label>
+              <input type="file" id="wiz-file-mpp" accept=".mpp,.xml" class="w-full text-slate-300 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-500/20 file:text-sky-300 file:font-bold" />
+              <p class="text-[10px] text-slate-400">Extrai automaticamente EAP, datas Baseline, folga CPM e marco 100%.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-950/80 border border-purple-500/40 space-y-2">
+              <label class="block text-purple-300 font-bold uppercase text-[10px]">2. Lista de Construção / Fundações (.xlsx / .csv — Opcional)</label>
+              <input type="file" id="wiz-file-lista" accept=".xlsx,.xlsm,.csv" class="w-full text-slate-300 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-purple-500/20 file:text-purple-300 file:font-bold" />
+              <p class="text-[10px] text-slate-400">Mapeamento inteligente de torres, pesos (ton), vãos (m/km) e fundações.</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+            <button type="button" id="btn-wiz-sandbox" onclick="gerarSandboxTesteRapido()" class="px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/50 font-bold transition">
+              🧪 Gerar Projeto Sandbox de Teste
+            </button>
+            <button type="button" id="btn-wiz-analisar" onclick="executarAnalisePreVoo()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-extrabold shadow-lg transition">
+              🔍 Analisar Arquivos (Pré-Voo) →
+            </button>
+          </div>
+        </div>
+
+        <!-- PASSO 2: CONFERÊNCIA PRÉ-VOO INTELIGENTE -->
+        <div id="wiz-step-2" class="hidden space-y-4">
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="wiz-prevoo-kpis"></div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
+            <div>
+              <label class="block text-slate-400 text-[10px] uppercase font-bold mb-1">Início Baseline (Editável)</label>
+              <input type="date" id="wiz-edit-inicio" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-400 text-[10px] uppercase font-bold mb-1">Término BL / Marco 100%</label>
+              <input type="date" id="wiz-edit-fim" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-400 text-[10px] uppercase font-bold mb-1">CAPEX Contratual (R$)</label>
+              <input type="number" id="wiz-edit-capex" step="100000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-emerald-300 font-mono font-bold" />
+            </div>
+          </div>
+
+          <div id="wiz-prevoo-alertas" class="space-y-1.5"></div>
+
+          <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3 max-h-48 overflow-y-auto">
+            <div class="font-bold text-sky-300 uppercase text-[10px] mb-2">Prévia dos Pacotes EAP Extraídos</div>
+            <table class="w-full text-left text-[11px]">
+              <thead><tr class="text-slate-400 border-b border-slate-800"><th class="py-1">UID</th><th class="py-1">Pacote</th><th class="py-1">Início BL</th><th class="py-1">Fim BL</th><th class="py-1">Folga</th></tr></thead>
+              <tbody id="wiz-prevoo-eap-body" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+            <button type="button" onclick="voltarPasso1Wizard()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold">
+              ← Voltar ao Passo 1
+            </button>
+            <button type="button" id="btn-wiz-confirmar" onclick="confirmarProvisionarNovoProjeto()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold shadow-lg transition">
+              ✅ Confirmar e Provisionar Schema Isolado
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- TOP EXECUTIVE HEADER — PREDITIVO v2.2 -->
   <header class="bg-slate-950/95 border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-50">
     <div class="flex items-center gap-3">
@@ -105,6 +205,17 @@
           </span>
           <span id="badge-projeto-contrato" class="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-cyan-300 font-mono text-[11px] font-bold">DEMO-GNA-R0D</span>
           <span id="badge-projeto-demo" class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/50 font-mono text-[10px] font-extrabold">[BASE DEMO]</span>
+          <!-- PAINEL MASTER (EXIBIDO APENAS PARA PERFIL ADMIN / MASTER) -->
+          <div id="master-controles-header" class="hidden inline-flex flex-wrap items-center gap-1.5 pl-1 border-l border-slate-700">
+            <span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-400/50 font-mono text-[10px] font-bold">MASTER</span>
+            <select id="master-select-troca-rapida" onchange="trocarProjetoRapidoMaster(this.value)" title="Troca rápida entre projetos provisionados" class="bg-slate-900 border border-purple-500/40 rounded-md px-2 py-0.5 text-purple-200 font-semibold text-[11px] max-w-[210px]"></select>
+            <button type="button" onclick="abrirWizardNovoProjeto()" class="px-2.5 py-0.5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] shadow transition">
+              + Novo Projeto
+            </button>
+            <button type="button" id="btn-master-remover-projeto" onclick="removerProjetoAtivoMaster()" class="hidden px-2 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-400/40 font-bold text-[10.5px] transition" title="Remover este projeto e executar DROP SCHEMA CASCADE">
+              🗑️ Excluir
+            </button>
+          </div>
           <button type="button" onclick="sairOuTrocarProjeto()" class="px-2.5 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-400/40 font-bold text-[11px] transition">
             ⇄ Trocar Projeto / Sair
           </button>
@@ -3110,6 +3221,250 @@
       const csvLink = document.getElementById('link-exportar-csv-log');
       if (csvLink && tok) {
         csvLink.href = `/api/campo/log-csv?token=${encodeURIComponent(tok)}`;
+      }
+
+      // Controles Master (+ Novo Projeto, Troca Rápida e Excluir Projeto não-Demo)
+      const isMaster = ['admin', 'master'].includes(String(proj.role || '').toLowerCase());
+      const masterDiv = document.getElementById('master-controles-header');
+      const btnRem = document.getElementById('btn-master-remover-projeto');
+      if (masterDiv) {
+        if (isMaster) {
+          masterDiv.classList.remove('hidden');
+          carregarSeletorRapidoMaster(proj.project_slug || proj.sub);
+        } else {
+          masterDiv.classList.add('hidden');
+        }
+      }
+      if (btnRem) {
+        if (isMaster && !isDemo) btnRem.classList.remove('hidden');
+        else btnRem.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // FASE 2 v2.2 — PAINEL MASTER (+ NOVO PROJETO) & WIZARD PRÉ-VOO
+    // =========================================================================
+    window.wizardPreVooState = null;
+
+    async function carregarSeletorRapidoMaster(slugAtivo) {
+      const sel = document.getElementById('master-select-troca-rapida');
+      if (!sel) return;
+      try {
+        const res = await _rawFetch('/api/auth/projetos-publicos');
+        const data = await res.json();
+        const lista = data.projetos || [];
+        sel.innerHTML = lista.map(p =>
+          `<option value="${p.project_slug}" ${p.project_slug === slugAtivo ? 'selected' : ''}>${p.codigo_contrato || p.project_slug} — ${p.nome_exibicao}</option>`
+        ).join('');
+      } catch (e) {}
+    }
+
+    async function trocarProjetoRapidoMaster(slugDestino) {
+      if (!slugDestino) return;
+      try {
+        const res = await fetch('/api/auth/trocar-projeto', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project_slug: slugDestino })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Falha ao trocar projeto.');
+        sessionStorage.setItem('preditivo_jwt_token', data.access_token);
+        sessionStorage.setItem('preditivo_projeto_ativo', JSON.stringify(data.projeto));
+        if (window.whatIfState) {
+          window.whatIfState.bloqueios = [];
+          window.whatIfState.ultimoResultado = null;
+          window.whatIfState.ultimoPayload = null;
+        }
+        atualizarCrachaECarimbosProjeto(data.projeto);
+        await carregarCockpit();
+      } catch (e) {
+        alert('Erro ao trocar de projeto: ' + (e.message || e));
+      }
+    }
+
+    function abrirWizardNovoProjeto() {
+      window.wizardPreVooState = null;
+      document.getElementById('wiz-msg-erro').classList.add('hidden');
+      document.getElementById('wiz-step-1').classList.remove('hidden');
+      document.getElementById('wiz-step-2').classList.add('hidden');
+      document.getElementById('wiz-titulo-etapa').textContent = 'Passo 1 de 2 — Identificação & Carga Bruta de Arquivos';
+      document.getElementById('modal-wizard-novo-projeto').classList.remove('hidden');
+    }
+
+    function fecharWizardNovoProjeto() {
+      document.getElementById('modal-wizard-novo-projeto').classList.add('hidden');
+    }
+
+    function voltarPasso1Wizard() {
+      document.getElementById('wiz-step-2').classList.add('hidden');
+      document.getElementById('wiz-step-1').classList.remove('hidden');
+      document.getElementById('wiz-titulo-etapa').textContent = 'Passo 1 de 2 — Identificação & Carga Bruta de Arquivos';
+    }
+
+    function autoPreencherSlugWizard() {
+      const nome = (document.getElementById('wiz-nome') || {}).value || '';
+      const slug = nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 44);
+      document.getElementById('wiz-slug').value = slug;
+    }
+
+    function _lerArquivoBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || '').split(',').pop());
+        reader.onerror = () => reject(new Error('Erro ao ler arquivo local.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function _mostrarErroWizard(msg) {
+      const el = document.getElementById('wiz-msg-erro');
+      el.textContent = '❌ ' + msg;
+      el.classList.remove('hidden');
+    }
+
+    async function executarAnalisePreVoo() {
+      document.getElementById('wiz-msg-erro').classList.add('hidden');
+      const nome = (document.getElementById('wiz-nome').value || '').trim();
+      const contrato = (document.getElementById('wiz-contrato').value || '').trim();
+      const slug = (document.getElementById('wiz-slug').value || '').trim();
+      const senha = (document.getElementById('wiz-senha').value || '').trim();
+      const fMpp = document.getElementById('wiz-file-mpp').files[0];
+      const fLista = document.getElementById('wiz-file-lista').files[0];
+
+      if (!nome || !slug || senha.length < 4) {
+        return _mostrarErroWizard('Preencha Nome do Empreendimento, Slug e Senha (mínimo 4 caracteres).');
+      }
+      if (!fMpp) {
+        return _mostrarErroWizard('Selecione o arquivo bruto de cronograma (.mpp ou .xml) — ou use "Gerar Projeto Sandbox de Teste".');
+      }
+
+      const btn = document.getElementById('btn-wiz-analisar');
+      btn.disabled = true; btn.textContent = '⏳ Analisando arquivos (Pré-Voo)...';
+      try {
+        const mppB64 = await _lerArquivoBase64(fMpp);
+        const listaB64 = fLista ? await _lerArquivoBase64(fLista) : null;
+        const res = await fetch('/api/admin/projetos/analisar-bruto', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nome_exibicao: nome,
+            codigo_contrato: contrato || ('CTR-' + slug.toUpperCase().slice(0, 10)),
+            project_slug: slug,
+            senha_projeto: senha,
+            arquivo_mpp_nome: fMpp.name,
+            arquivo_mpp_b64: mppB64,
+            arquivo_lista_nome: fLista ? fLista.name : null,
+            arquivo_lista_b64: listaB64
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Falha na análise Pré-Voo.');
+
+        window.wizardPreVooState = { ...data, senha_projeto: senha };
+        renderizarPasso2PreVoo(data);
+      } catch (e) {
+        _mostrarErroWizard(e.message || 'Erro ao analisar arquivos.');
+      } finally {
+        btn.disabled = false; btn.textContent = '🔍 Analisar Arquivos (Pré-Voo) →';
+      }
+    }
+
+    function renderizarPasso2PreVoo(d) {
+      const r = d.resumo_extraido || {};
+      const m = d.projeto_meta || {};
+      document.getElementById('wiz-prevoo-kpis').innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Schema Isolado</span><strong class="text-emerald-300 font-mono text-xs">${m.schema_name}</strong></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Pacotes EAP</span><strong class="text-sky-300 font-mono text-sm">${r.qtd_pacotes_eap} pacotes</strong></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Torres &amp; Aço</span><strong class="text-white font-mono text-xs">${r.qtd_torres} torres • ${r.peso_total_ton} t</strong></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><span class="text-[10px] text-slate-400 uppercase block">Extensão / Marco 100%</span><strong class="text-amber-300 font-mono text-xs">${r.extensao_total_km} km • ${r.marco_100pct_data}</strong></div>
+      `;
+      document.getElementById('wiz-edit-inicio').value = r.data_inicio_bl || '';
+      document.getElementById('wiz-edit-fim').value = r.data_fim_bl || '';
+      document.getElementById('wiz-edit-capex').value = r.capex_estimado_brl || 50000000;
+
+      const alertas = d.alertas_auditoria || [];
+      document.getElementById('wiz-prevoo-alertas').innerHTML = alertas.map(a =>
+        `<div class="p-2.5 rounded-lg bg-amber-950/35 border border-amber-500/40 text-amber-200 text-[11px]"><b>[${a.severidade}] ${a.titulo}:</b> ${a.detalhe}</div>`
+      ).join('');
+
+      document.getElementById('wiz-prevoo-eap-body').innerHTML = (d.pacotes_eap || []).slice(0, 20).map(p =>
+        `<tr><td class="py-1 font-mono text-sky-300">${p.uid_ms_project}</td><td class="py-1 ${p.eh_resumo_eap ? 'font-bold text-amber-200' : 'text-slate-200'}">${p.nome_pacote}</td><td class="py-1 font-mono text-slate-400">${p.data_inicio_planejada}</td><td class="py-1 font-mono text-slate-400">${p.data_fim_planejada}</td><td class="py-1 font-mono">${p.folga_total_dias}d</td></tr>`
+      ).join('');
+
+      document.getElementById('wiz-step-1').classList.add('hidden');
+      document.getElementById('wiz-step-2').classList.remove('hidden');
+      document.getElementById('wiz-titulo-etapa').textContent = 'Passo 2 de 2 — Conferência Pré-Voo Inteligente (Editável)';
+    }
+
+    async function confirmarProvisionarNovoProjeto() {
+      const st = window.wizardPreVooState;
+      if (!st) return;
+      const btn = document.getElementById('btn-wiz-confirmar');
+      btn.disabled = true; btn.textContent = '⏳ Provisionando Schema Isolado...';
+      try {
+        const res = await fetch('/api/admin/projetos/confirmar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nome_exibicao: st.projeto_meta.nome_exibicao,
+            codigo_contrato: st.projeto_meta.codigo_contrato,
+            project_slug: st.projeto_meta.project_slug,
+            senha_projeto: st.senha_projeto,
+            data_inicio_bl: document.getElementById('wiz-edit-inicio').value,
+            data_fim_bl: document.getElementById('wiz-edit-fim').value,
+            capex_brl: parseFloat(document.getElementById('wiz-edit-capex').value) || 50000000,
+            pacotes_eap: st.pacotes_eap,
+            estruturas: st.estruturas,
+            alertas_auditoria: st.alertas_auditoria
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Falha ao provisionar projeto.');
+        fecharWizardNovoProjeto();
+        await trocarProjetoRapidoMaster(data.project_slug);
+      } catch (e) {
+        _mostrarErroWizard(e.message || 'Erro ao confirmar provisionamento.');
+      } finally {
+        btn.disabled = false; btn.textContent = '✅ Confirmar e Provisionar Schema Isolado';
+      }
+    }
+
+    async function gerarSandboxTesteRapido() {
+      const btn = document.getElementById('btn-wiz-sandbox');
+      btn.disabled = true; btn.textContent = '⏳ Provisionando Sandbox...';
+      try {
+        const res = await fetch('/api/admin/projetos/criar-sandbox-teste', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Falha ao criar sandbox.');
+        fecharWizardNovoProjeto();
+        await trocarProjetoRapidoMaster(data.project_slug);
+      } catch (e) {
+        _mostrarErroWizard(e.message || 'Erro ao gerar projeto sandbox.');
+      } finally {
+        btn.disabled = false; btn.textContent = '🧪 Gerar Projeto Sandbox de Teste';
+      }
+    }
+
+    async function removerProjetoAtivoMaster() {
+      const raw = sessionStorage.getItem('preditivo_projeto_ativo');
+      if (!raw) return;
+      const proj = JSON.parse(raw);
+      const slug = proj.project_slug || proj.sub;
+      if (!slug || slug === 'gna-lt-500kv' || proj.is_demo) return;
+      const ok = window.confirm(`CONFIRMAÇÃO MASTER:\n\nDeseja excluir permanentemente o projeto "${proj.nome_exibicao}" (${slug}) e executar DROP SCHEMA CASCADE?\n\nA Base Demo GNA (public) não será afetada.`);
+      if (!ok) return;
+      try {
+        const res = await fetch(`/api/admin/projetos/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Falha ao excluir projeto.');
+        await trocarProjetoRapidoMaster('gna-lt-500kv');
+      } catch (e) {
+        alert('Erro ao excluir projeto: ' + (e.message || e));
       }
     }
 
