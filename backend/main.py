@@ -240,9 +240,8 @@ def require_project_auth(
 
 
 def require_admin_auth(project_ctx: Dict[str, Any] = Depends(require_project_auth)) -> Dict[str, Any]:
-    role = str(project_ctx.get("role", "")).lower()
-    if role not in ("admin", "master"):
-        raise HTTPException(status_code=403, detail="Acesso restrito ao Gestor de Portfólio (perfil admin/Master).")
+    if project_ctx.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Acesso restrito ao perfil Master da plataforma.")
     return project_ctx
 
 
@@ -564,9 +563,9 @@ def autenticar_projeto(payload: LoginProjetoInput):
     if hmac.compare_digest(pwd, ADMIN_MASTER_PASSWORD):
         role = "admin"
     elif verify_password(pwd, proj["password_hash"]):
-        role = "GESTOR"
+        role = "project"
     elif bool(proj["is_demo"]) and hmac.compare_digest(pwd, DEFAULT_GNA_PASSWORD):
-        role = "GESTOR"
+        role = "project"
 
     if not role:
         raise HTTPException(status_code=401, detail="Senha inválida para o projeto selecionado.")
@@ -905,6 +904,7 @@ def trocar_projeto_master(payload: TrocarProjetoInput, admin_ctx: Dict[str, Any]
 
 
 @app.post("/api/admin/projetos/analisar-bruto")
+@app.post("/api/admin/projetos/pre-voo")
 def analisar_projeto_bruto_pre_voo(payload: AnalisarBrutoInput, admin_ctx: Dict[str, Any] = Depends(require_admin_auth)):
     """
     Etapa 1 (Dry-Run / Pré-Voo Multi-Fonte):
