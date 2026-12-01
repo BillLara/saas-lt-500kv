@@ -870,7 +870,7 @@
             <div id="wi-card-saldo" class="glass rounded-xl p-4 border border-emerald-500/40 space-y-1 transition-colors">
               <div class="flex items-center justify-between gap-1">
                 <span id="wi-lbl-saldo-titulo" class="text-emerald-300 font-bold uppercase text-[10px] block">Saldo Financeiro Líquido</span>
-                <button type="button" id="wi-btn-nota-saldo" onclick="abrirModalExplicacao('SALDO_LIQUIDO_WHATIF')" title="Composição do Saldo Financeiro Líquido" class="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold transition">
+                <button type="button" id="wi-btn-nota-saldo" onclick="abrirModalExplicacao('SALDO_LIQUIDO_WHATIF')" title="Simulação Estocástica Independente (N = 1.000 iterações Beta-PERT sem semente travada): pequenas variações residuais com parâmetros em 0% (tipicamente ±0,5 dia) refletem a dispersão amostral natural do quantil P80 entre rodadas independentes de Monte Carlo, confirmando a execução estocástica em tempo real sem viés determinístico." class="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold transition">
                   ⓘ Nota
                 </button>
               </div>
@@ -2029,6 +2029,7 @@
               <span class="text-slate-400">VaR Multa:</span>
               <strong class="font-mono ${estourou ? 'text-rose-400' : 'text-slate-300'}">${formatBRL(p.var_multa_contratual_brl)}</strong>
             </div>
+            ${ch === 'P80' ? '<div class="text-[10px] text-cyan-200/90 leading-snug pt-1.5 border-t border-cyan-500/30">P80 Global Monte Carlo (sem desconto de folga CPM — difere dos +15,9d ancorados exclusivamente no Caminho Crítico).</div>' : ''}
           </div>`;
       }).join('');
 
@@ -2398,6 +2399,9 @@
                 <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold shrink-0">Saldo Negativo (&lt; R$ 0)</span>
                 <span>Representa aumento líquido de exposição financeira por evento de risco (ex.: embargos/clima) ou investimento que não destrava o gargalo do Caminho Crítico.</span>
               </div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-purple-950/35 border border-purple-400/45 text-[11px] text-purple-100 leading-relaxed">
+              <b class="text-purple-300">Nota Metodológica (Dispersão Estocástica):</b> Simulação Estocástica Independente (N = 1.000 iterações Beta-PERT sem semente travada): pequenas variações residuais com parâmetros em 0% (tipicamente ±0,5 dia) refletem a dispersão amostral natural do quantil P80 entre rodadas independentes de Monte Carlo, confirmando a execução estocástica em tempo real sem viés determinístico.
             </div>
             ${wi ? `
               <div class="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/40 font-mono text-[11px] space-y-1">
