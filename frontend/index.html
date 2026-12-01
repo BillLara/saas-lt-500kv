@@ -232,19 +232,19 @@
           <span id="badge-projeto-contrato" class="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-cyan-300 font-mono text-[11px] font-bold">DEMO-GNA-R0D</span>
           <span id="badge-projeto-maturidade" title="Índice de Maturidade / Confiabilidade da Base (0–100%)" class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-mono text-[10.5px] font-bold">Mat. 96% 🟢</span>
           <span id="badge-projeto-demo" class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/50 font-mono text-[10px] font-extrabold">[BASE DEMO]</span>
-          <!-- PAINEL MASTER (EXIBIDO APENAS PARA PERFIL ADMIN / MASTER) -->
-          <div id="master-controles-header" class="hidden inline-flex flex-wrap items-center gap-1.5 pl-1 border-l border-slate-700">
+          <!-- PAINEL MASTER (EXIBIDO EXCLUSIVAMENTE PARA PERFIL ADMIN / MASTER) -->
+          <div id="master-controles-header" style="display:none;" class="hidden flex-wrap items-center gap-1.5 pl-1 border-l border-slate-700">
             <span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-400/50 font-mono text-[10px] font-bold">MASTER</span>
             <select id="master-select-troca-rapida" onchange="trocarProjetoRapidoMaster(this.value)" title="Troca rápida entre projetos provisionados" class="bg-slate-900 border border-purple-500/40 rounded-md px-2 py-0.5 text-purple-200 font-semibold text-[11px] max-w-[210px]"></select>
             <button type="button" onclick="abrirWizardNovoProjeto()" class="px-2.5 py-0.5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] shadow transition">
               + Novo Projeto
             </button>
-            <button type="button" id="btn-master-remover-projeto" onclick="removerProjetoAtivoMaster()" class="hidden px-2 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-400/40 font-bold text-[10.5px] transition" title="Remover este projeto e executar DROP SCHEMA CASCADE">
+            <button type="button" id="btn-master-remover-projeto" style="display:none;" onclick="removerProjetoAtivoMaster()" class="hidden px-2 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-400/40 font-bold text-[10.5px] transition" title="Remover este projeto e executar DROP SCHEMA CASCADE">
               🗑️ Excluir
             </button>
           </div>
-          <button type="button" onclick="sairOuTrocarProjeto()" class="px-2.5 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-400/40 font-bold text-[11px] transition">
-            ⇄ Trocar Projeto / Sair
+          <button type="button" id="btn-header-sair" onclick="sairOuTrocarProjeto()" class="px-2.5 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-400/40 font-bold text-[11px] transition">
+            Sair
           </button>
         </div>
       </div>
@@ -3447,21 +3447,34 @@
         csvLink.href = `/api/campo/log-csv?token=${encodeURIComponent(tok)}`;
       }
 
-      // Controles Master (+ Novo Projeto, Troca Rápida e Excluir Projeto não-Demo)
-      const isMaster = ['admin', 'master'].includes(String(proj.role || '').toLowerCase());
+      // Controles Master: estritamente exclusivos para role === 'admin'
+      const isMaster = String(proj.role || '').toLowerCase() === 'admin';
       const masterDiv = document.getElementById('master-controles-header');
       const btnRem = document.getElementById('btn-master-remover-projeto');
+      const btnSair = document.getElementById('btn-header-sair');
       if (masterDiv) {
         if (isMaster) {
           masterDiv.classList.remove('hidden');
+          masterDiv.style.display = 'inline-flex';
           carregarSeletorRapidoMaster(proj.project_slug || proj.sub);
         } else {
           masterDiv.classList.add('hidden');
+          masterDiv.style.display = 'none';
+          const selMaster = document.getElementById('master-select-troca-rapida');
+          if (selMaster) selMaster.innerHTML = '';
         }
       }
       if (btnRem) {
-        if (isMaster && !isDemo) btnRem.classList.remove('hidden');
-        else btnRem.classList.add('hidden');
+        if (isMaster && !isDemo) {
+          btnRem.classList.remove('hidden');
+          btnRem.style.display = 'inline-flex';
+        } else {
+          btnRem.classList.add('hidden');
+          btnRem.style.display = 'none';
+        }
+      }
+      if (btnSair) {
+        btnSair.textContent = isMaster ? '⇄ Trocar Projeto / Sair' : 'Sair';
       }
     }
 
@@ -3536,6 +3549,8 @@
     }
 
     function abrirWizardNovoProjeto() {
+      const proj = getProjetoAtivoStorage();
+      if (!proj || String(proj.role || '').toLowerCase() !== 'admin') return;
       window.wizardPreVooState = null;
       _limparErroWizard();
       resetarVisibilidadeSenha('wiz-senha');
